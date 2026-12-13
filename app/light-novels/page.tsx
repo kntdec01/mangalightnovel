@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 export const dynamic = 'force-dynamic';
 export default async function NovelsPage({searchParams}:{searchParams:Promise<{q?:string}>}) {
- const q=((await searchParams).q??'').trim().slice(0,80), sb=await createClient();
+ const q=((await searchParams).q??'').trim().slice(0,80); const {supabase:sb}=await enforceReaderRole();
  let req=sb.from('manga_series').select('id,title,slug,genre,cover_path').eq('series_type','light_novel').eq('publication_status','published').order('created_at',{ascending:false});
  if(q) req=req.ilike('title',`%${q.replace(/[%_]/g,'')}%`);
  const {data,error}=await req.limit(60);

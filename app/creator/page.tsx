@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { redirect } from 'next/navigation';
+import { getAuthContext } from '@/lib/auth/roles';
 import {
   applyAsCreator,
   createMangaChapter,
@@ -16,8 +17,8 @@ export default async function CreatorPage({
   searchParams: Promise<{ error?: string; message?: string }>;
 }) {
   const params = await searchParams;
-  const sb = await createClient();
-  const { data: { user } } = await sb.auth.getUser();
+  const { supabase: sb, user, profile, role } = await getAuthContext();
+  if (role === 'admin') redirect('/admin');
   if (!user) {
     return (
       <section className="card">
@@ -28,23 +29,24 @@ export default async function CreatorPage({
     );
   }
 
-  const [{ data: profile }, { data: apps }, { data: series }] = await Promise.all([
-    sb.from('profiles').select('role,status,display_name').eq('id', user.id).maybeSingle(),
+  const [{ data: apps }, { data: series }] = await Promise.all([
     sb
       .from('author_applications')
       .select('id,pen_name,status,review_note,created_at')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(1),
-    sb
-      .from('manga_series')
-      .select('id,title,slug,series_type,publication_status,review_note')
-      .eq('creator_id', user.id)
-      .order('created_at', { ascending: false }),
+    role === 'author'
+      ? sb
+          .from('manga_series')
+          .select('id,title,slug,series_type,publication_status,review_note')
+          .eq('creator_id', user.id)
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [] as any[] }),
   ]);
 
   const app = apps?.[0];
-  const approved = (profile?.role === 'author' || profile?.role === 'admin') && profile.status === 'active';
+  const approved = role === 'author';
   const mangaSeries = (series ?? []).filter((s) => s.series_type === 'manga');
   const novelSeries = (series ?? []).filter((s) => s.series_type === 'light_novel');
 
@@ -141,33 +143,33 @@ export default async function CreatorPage({
               </form>
             </section>
           )}
+
+          <section className="card">
+            <h2>Your series</h2>
+            {series?.length ? (
+              series.map((s) => (
+                <article className="admin-panel" key={s.id}>
+                  <strong>{s.title}</strong> — {s.series_type === 'light_novel' ? 'Light Novel' : 'Manga'} · <span className="pill">{s.publication_status}</span>
+                  {s.review_note && <p className="admin-help">Review note: {s.review_note}</p>}
+                  {(s.publication_status === 'draft' || s.publication_status === 'rejected') && (
+                    <form action={submitSeriesForReview}>
+                      <input type="hidden" name="series_id" value={s.id} />
+                      <button className="button button-sm" type="submit">Submit for review</button>
+                    </form>
+                  )}
+                  {s.publication_status === 'published' && (
+                    <p><Link href={`/series/${s.slug}`}>View published series →</Link></p>
+                  )}
+                </article>
+              ))
+            ) : (
+              <div className="empty-state">
+                <p>You have not created a series yet.</p>
+              </div>
+            )}
+          </section>
         </>
       )}
-
-      <section className="card">
-        <h2>Your series</h2>
-        {series?.length ? (
-          series.map((s) => (
-            <article className="admin-panel" key={s.id}>
-              <strong>{s.title}</strong> — {s.series_type === 'light_novel' ? 'Light Novel' : 'Manga'} · <span className="pill">{s.publication_status}</span>
-              {s.review_note && <p className="admin-help">Review note: {s.review_note}</p>}
-              {(s.publication_status === 'draft' || s.publication_status === 'rejected') && (
-                <form action={submitSeriesForReview}>
-                  <input type="hidden" name="series_id" value={s.id} />
-                  <button className="button button-sm" type="submit">Submit for review</button>
-                </form>
-              )}
-              {s.publication_status === 'published' && (
-                <p><Link href={`/series/${s.slug}`}>View published series →</Link></p>
-              )}
-            </article>
-          ))
-        ) : (
-          <div className="empty-state">
-            <p>You have not created a series yet.</p>
-          </div>
-        )}
-      </section>
     </>
   );
 }

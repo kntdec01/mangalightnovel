@@ -42,9 +42,26 @@ export async function signIn(formData: FormData) {
   }
   if (!email || !password) redirect('/login?error=' + encodeURIComponent('Enter your email and password.'));
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) redirect('/login?error=' + encodeURIComponent('Unable to sign in. Check your credentials and email verification, or try again later.'));
-  redirect(next);
+
+  const user = authData.user;
+  if (user) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role,status')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (profile?.status === 'active') {
+      if (profile.role === 'admin') {
+        redirect(next.startsWith('/admin') ? next : '/admin');
+      }
+      if (profile.role === 'author') {
+        redirect(next.startsWith('/creator') ? next : '/creator');
+      }
+    }
+  }
+  redirect(next.startsWith('/admin') ? '/' : next);
 }
 
 export async function signUp(formData: FormData) {

@@ -2,13 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 
 const ALLOWED_METHODS = ['GCash', 'Maya', 'Card', 'COD'] as const;
 
 export async function checkout(form: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await enforceReaderRole({ requireAuth: true });
   if (!user) redirect('/login');
 
   const recipient = String(form.get('recipient') ?? '').trim();

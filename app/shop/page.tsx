@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 import { addCart } from './actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Shop({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const sb = await createClient();
+  const { supabase: sb } = await enforceReaderRole();
   const [{ data: products, error }, params] = await Promise.all([
     sb
       .from('products')

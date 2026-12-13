@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { formatPHP } from '@/lib/commerce';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 import { checkout } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -13,8 +13,7 @@ const checkoutErrors: Record<string, string> = {
 };
 
 export default async function Checkout({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await enforceReaderRole({ requireAuth: true });
   if (!user) redirect('/login');
 
   const { data: items, error } = await supabase

@@ -1,14 +1,13 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 import { formatPHP } from '@/lib/commerce';
 import { changeCart } from '../shop/actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Cart({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const sb = await createClient();
-  const { data: { user } } = await sb.auth.getUser();
+  const { supabase: sb, user } = await enforceReaderRole({ requireAuth: true });
   if (!user) redirect('/login');
 
   const { data: items, error } = await sb

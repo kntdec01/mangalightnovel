@@ -2,13 +2,12 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 
 export async function unfollowSeries(formData: FormData) {
   const seriesId = Number(formData.get('series_id'));
   if (!Number.isSafeInteger(seriesId) || seriesId <= 0) redirect('/library');
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await enforceReaderRole({ requireAuth: true });
   if (!user) redirect('/login');
 
   const { error } = await supabase.from('series_follows')

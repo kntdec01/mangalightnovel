@@ -1,12 +1,11 @@
 'use server';
 
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 
 export async function addCart(form: FormData) {
-  const sb = await createClient();
-  const { data: { user } } = await sb.auth.getUser();
+  const { supabase: sb, user } = await enforceReaderRole({ requireAuth: true });
   if (!user) redirect('/login');
 
   const id = Number(form.get('id'));
@@ -51,8 +50,7 @@ export async function addCart(form: FormData) {
 }
 
 export async function changeCart(form: FormData) {
-  const sb = await createClient();
-  const { data: { user } } = await sb.auth.getUser();
+  const { supabase: sb, user } = await enforceReaderRole({ requireAuth: true });
   if (!user) redirect('/login');
 
   const id = Number(form.get('id'));

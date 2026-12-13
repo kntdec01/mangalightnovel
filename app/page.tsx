@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +14,7 @@ type FeedChapter = {
 };
 
 export default async function HomePage() {
-  const supabase = await createClient();
+  const { supabase } = await enforceReaderRole();
   const [{ data: series, error }, { data: products }, { data: mangaChapters }, { data: novelChapters }] = await Promise.all([
     supabase
       .from('manga_series')

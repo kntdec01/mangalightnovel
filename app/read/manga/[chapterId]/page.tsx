@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { notFound, redirect } from 'next/navigation';
+import { getAuthContext } from '@/lib/auth/roles';
 import { createStorageAdminClient } from '@/lib/supabase/admin';
 import MangaReader from './MangaReader';
 
@@ -14,8 +14,9 @@ export default async function MangaChapterPage({ params, searchParams }: {
   const id = Number(rawId);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user, role } = await getAuthContext();
+  if (role === 'admin') redirect('/admin');
+
   const { data: chapter } = await supabase.from('chapters')
     .select('id,series_id,chapter_number,title,status,access_type')
     .eq('id', id).maybeSingle();
@@ -26,7 +27,8 @@ export default async function MangaChapterPage({ params, searchParams }: {
     .eq('id', chapter.series_id).maybeSingle();
   if (!series) notFound();
 
-  const isCreator = !!user && user.id === series.creator_id;
+  const isCreator = !!user && role === 'author' && user.id === series.creator_id;
+  if (role === 'author' && !isCreator) redirect('/creator');
   if (chapter.status !== 'published' || series.publication_status !== 'published') {
     if (!isCreator) notFound();
   }
@@ -78,6 +80,6 @@ export default async function MangaChapterPage({ params, searchParams }: {
     </div>
     {pageError && <div className="notice">The chapter page list could not be loaded. Check the chapter's page records and storage permissions.</div>}
     {pages.length === 0 && !pageError && <div className="notice">No page images are available yet. If pages are uploaded to the private loxada-pages bucket, configure the server-only SUPABASE_SECRET_KEY to create secure, temporary image links.</div>}
-    <MangaReader pages={pages} chapterId={chapter.id} seriesId={chapter.series_id} initialPage={initialPage} backHref={`/series/${series.slug}`} />
+    <MangaReader pages={pages} chapterId={chapter.id} seriesId={chapter.series_id} initialPage={initialPage} backHref={`/series/${series.slug}`} canSaveProgress={!!user && role === 'customer'} />
   </>;
 }

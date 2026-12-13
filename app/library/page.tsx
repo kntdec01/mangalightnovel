@@ -1,14 +1,16 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 import { resolveCoverUrl } from '@/lib/commerce';
 import { unfollowSeries } from './actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function LibraryPage() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await enforceReaderRole({
+    requireAuth: true,
+    loginMessage: 'Log in to view your library.',
+  });
   if (!user) redirect('/login?message=' + encodeURIComponent('Log in to view your library.'));
 
   const [{ data: follows }, { data: progress }, { data: mangaUnlocked }, { data: novelUnlocked }] = await Promise.all([

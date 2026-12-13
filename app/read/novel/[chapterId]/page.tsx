@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { notFound, redirect } from 'next/navigation';
+import { getAuthContext } from '@/lib/auth/roles';
 import NovelReader from './NovelReader';
 
 export const dynamic = 'force-dynamic';
@@ -10,8 +10,9 @@ export default async function NovelChapterPage({ params }: { params: Promise<{ c
   const id = Number(rawId);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user, role } = await getAuthContext();
+  if (role === 'admin') redirect('/admin');
+
   const { data: chapter } = await supabase
     .from('novel_chapters')
     .select('id,series_id,chapter_number,title,content,status,access_type')
@@ -26,7 +27,8 @@ export default async function NovelChapterPage({ params }: { params: Promise<{ c
     .maybeSingle();
   if (!series) notFound();
 
-  const isCreator = !!user && user.id === series.creator_id;
+  const isCreator = !!user && role === 'author' && user.id === series.creator_id;
+  if (role === 'author' && !isCreator) redirect('/creator');
   if (chapter.status !== 'published' || series.publication_status !== 'published') {
     if (!isCreator) notFound();
   }
@@ -90,7 +92,7 @@ export default async function NovelChapterPage({ params }: { params: Promise<{ c
         content={chapter.content}
         initialFontSize={prefs?.font_size ?? 18}
         initialTheme={(prefs?.theme as 'paper' | 'night' | 'sepia') ?? 'paper'}
-        isAuthenticated={!!user}
+        isAuthenticated={!!user && role === 'customer'}
         backHref={`/series/${series.slug}`}
         previousHref={previous ? href(previous.id) : null}
         nextHref={next ? href(next.id) : null}

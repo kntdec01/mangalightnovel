@@ -1,21 +1,27 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { notFound, redirect } from 'next/navigation';
+import { getAuthContext } from '@/lib/auth/roles';
 import { followSeries } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function SeriesPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ message?: string; error?: string; sort?: string }> }) {
   const { slug } = await params;
-  const supabase = await createClient();
-  const search = await searchParams;
-  const { data: { user } } = await supabase.auth.getUser();
-  const { data: series, error } = await supabase.from('manga_series')
-    .select('id,title,slug,synopsis,genre,cover_path,series_type,publication_status,created_at')
-    .eq('slug', slug).maybeSingle();
-  if (error || !series || series.publication_status !== 'published') notFound();
+  const { supabase, user, role } = await getAuthContext();
+  if (role === 'admin') redirect('/admin');
 
-  const { data: followedRow } = user ? await supabase.from('series_follows').select('id').eq('user_id', user.id).eq('series_id', series.id).maybeSingle() : { data: null };
+  const search = await searchParams;
+  const { data: series, error } = await supabase.from('manga_series')
+    .select('id,creator_id,title,slug,synopsis,genre,cover_path,series_type,publication_status,created_at')
+    .eq('slug', slug).maybeSingle();
+  if (error || !series) notFound();
+
+  const isCreator = !!user && role === 'author' && series.creator_id === user.id;
+  if (role === 'author' && !isCreator) redirect('/creator');
+  if (series.publication_status !== 'published' && !isCreator) notFound();
+
+  const canFollow = !!user && role === 'customer';
+  const { data: followedRow } = canFollow ? await supabase.from('series_follows').select('id').eq('user_id', user.id).eq('series_id', series.id).maybeSingle() : { data: null };
   const isNovel = series.series_type === 'light_novel';
   const table = isNovel ? 'novel_chapters' : 'chapters';
   const { data: chapters } = await supabase.from(table)
@@ -34,7 +40,7 @@ export default async function SeriesPage({ params, searchParams }: { params: Pro
         <h1>{series.title}</h1>
         <p>{series.synopsis || 'A new story from the Loxada Books creator community.'}</p>
         <p className="muted">{chapters?.length ?? 0} published {chapters?.length === 1 ? 'chapter' : 'chapters'}</p>
-        {user && <form action={followSeries}><input type="hidden" name="series_id" value={series.id}/><input type="hidden" name="slug" value={series.slug}/><button className="button" type="submit" disabled={!!followedRow}>{followedRow ? 'In your library' : 'Add to my library'}</button></form>}
+        {canFollow && <form action={followSeries}><input type="hidden" name="series_id" value={series.id}/><input type="hidden" name="slug" value={series.slug}/><button className="button" type="submit" disabled={!!followedRow}>{followedRow ? 'In your library' : 'Add to my library'}</button></form>}
         {!user && <Link className="button button-ghost" href="/login">Log in to save this series</Link>}
       </div>
     </section>

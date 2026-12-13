@@ -20,6 +20,12 @@ export async function applyAsCreator(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
+  const { data: profile } = await supabase.from('profiles').select('role,status').eq('id', user.id).maybeSingle();
+  if (profile?.role === 'admin') redirect('/admin');
+  if (profile?.role !== 'customer' || profile.status !== 'active') {
+    redirect('/creator?error=Only+reader+accounts+can+apply+to+become+a+creator.');
+  }
+
   const pen_name = clean(formData.get('pen_name'));
   const biography = clean(formData.get('biography'));
   const portfolio_url = clean(formData.get('portfolio_url'));
@@ -47,7 +53,10 @@ async function requireApprovedCreator() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
   const { data: profile } = await supabase.from('profiles').select('role,status').eq('id', user.id).maybeSingle();
-  if (!profile || (profile.role !== 'author' && profile.role !== 'admin') || profile.status !== 'active') {
+  if (profile?.role === 'admin' && profile.status === 'active') {
+    redirect('/admin');
+  }
+  if (!profile || profile.role !== 'author' || profile.status !== 'active') {
     redirect('/creator?error=Your+creator+application+must+be+approved+first.');
   }
   return { supabase, user };

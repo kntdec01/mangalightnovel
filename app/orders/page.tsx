@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 import { formatPHP } from '@/lib/commerce';
 
 export const dynamic = 'force-dynamic';
@@ -8,8 +8,7 @@ export const dynamic = 'force-dynamic';
 export default async function Orders({ searchParams }: {
   searchParams: Promise<{ placed?: string }>;
 }) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await enforceReaderRole({ requireAuth: true });
   if (!user) redirect('/login');
 
   const params = await searchParams;

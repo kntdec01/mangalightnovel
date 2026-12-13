@@ -22,7 +22,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Link href="/admin/authors">Creator applications</Link>
           <Link href="/admin/analytics">Analytics</Link>
         </nav>
-        <Link href="/">Return to storefront ↗</Link>
       </aside>
       <div className="admin-main">{children}</div>
     </div>

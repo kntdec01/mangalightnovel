@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
+import { enforceReaderRole } from '@/lib/auth/roles';
 export const dynamic = 'force-dynamic';
 export default async function MangaPage({searchParams}:{searchParams:Promise<{q?:string;genre?:string;sort?:string}>}) {
- const params=await searchParams; const q=(params.q??'').trim().slice(0,80),genre=(params.genre??'').trim().slice(0,60),sort=params.sort==='title'?'title':'newest', sb=await createClient();
+ const params=await searchParams; const q=(params.q??'').trim().slice(0,80),genre=(params.genre??'').trim().slice(0,60),sort=params.sort==='title'?'title':'newest'; const {supabase:sb}=await enforceReaderRole();
  let req=sb.from('manga_series').select('id,title,slug,genre,cover_path').eq('series_type','manga').eq('publication_status','published').order(sort==='title'?'title':'created_at',{ascending:sort==='title'});
  if(q) req=req.ilike('title',`%${q.replace(/[%_]/g,'')}%`);
  if(genre) req=req.ilike('genre',`%${genre.replace(/[%_]/g,'')}%`);

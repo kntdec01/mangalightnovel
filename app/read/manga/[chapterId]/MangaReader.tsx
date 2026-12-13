@@ -6,12 +6,13 @@ import { saveMangaProgress } from '../../actions';
 
 type ReaderPage = { id: number; page_number: number; image_url: string };
 
-export default function MangaReader({ pages, chapterId, seriesId, initialPage, backHref }: {
+export default function MangaReader({ pages, chapterId, seriesId, initialPage, backHref, canSaveProgress = false }: {
   pages: ReaderPage[];
   chapterId: number;
   seriesId: number;
   initialPage: number;
   backHref: string;
+  canSaveProgress?: boolean;
 }) {
   const start = Math.max(1, Math.min(initialPage, pages.length || 1));
   const [page, setPage] = useState(start);
@@ -19,9 +20,9 @@ export default function MangaReader({ pages, chapterId, seriesId, initialPage, b
   const current = pages.find((item) => item.page_number === page) ?? pages[0];
 
   useEffect(() => {
-    if (!pages.length) return;
+    if (!pages.length || !canSaveProgress) return;
     startSaving(() => { void saveMangaProgress(chapterId, seriesId, page); });
-  }, [chapterId, seriesId, page, pages.length]);
+  }, [chapterId, seriesId, page, pages.length, canSaveProgress]);
 
   function move(next: number) {
     setPage(Math.max(1, Math.min(pages.length, next)));
