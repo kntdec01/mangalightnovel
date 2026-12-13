@@ -1,0 +1,2 @@
+import Link from 'next/link';
+export default function NotFound(){return <section className="card auth-card"><p className="eyebrow">404 · PAGE NOT FOUND</p><h1>This page is unavailable</h1><p>The title or page may have moved or is no longer published.</p><Link className="button" href="/">Return home</Link> <Link className="button button-ghost" href="/manga">Browse manga</Link></section>}

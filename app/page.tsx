@@ -1,58 +1,163 @@
-import { DeployButton } from "@/components/deploy-button";
-import { EnvVarWarning } from "@/components/env-var-warning";
-import { AuthButton } from "@/components/auth-button";
-import { Hero } from "@/components/hero";
-import { ThemeSwitcher } from "@/components/theme-switcher";
-import { ConnectSupabaseSteps } from "@/components/tutorial/connect-supabase-steps";
-import { SignUpUserSteps } from "@/components/tutorial/sign-up-user-steps";
-import { hasEnvVars } from "@/lib/utils";
-import Link from "next/link";
-import { Suspense } from "react";
+import Link from 'next/link';
+import { createClient } from '@/lib/supabase/server';
+import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 
-export default function Home() {
+export const dynamic = 'force-dynamic';
+
+type FeedChapter = {
+  id: number;
+  series_id: number;
+  chapter_number: number;
+  title: string | null;
+  created_at: string;
+  kind: 'manga' | 'novel';
+};
+
+export default async function HomePage() {
+  const supabase = await createClient();
+  const [{ data: series, error }, { data: products }, { data: mangaChapters }, { data: novelChapters }] = await Promise.all([
+    supabase
+      .from('manga_series')
+      .select('id,title,slug,synopsis,genre,cover_path,series_type')
+      .eq('publication_status', 'published')
+      .order('id', { ascending: false })
+      .limit(12),
+    supabase
+      .from('products')
+      .select('id,title,slug,format,cover_path,price')
+      .eq('status', 'active')
+      .order('id', { ascending: false })
+      .limit(6),
+    supabase
+      .from('chapters')
+      .select('id,series_id,chapter_number,title,created_at')
+      .eq('status', 'published')
+      .order('created_at', { ascending: false })
+      .limit(24),
+    supabase
+      .from('novel_chapters')
+      .select('id,series_id,chapter_number,title,created_at')
+      .eq('status', 'published')
+      .order('created_at', { ascending: false })
+      .limit(24),
+  ]);
+
+  const allChapters: FeedChapter[] = [
+    ...(mangaChapters ?? []).map((c) => ({ ...c, kind: 'manga' as const })),
+    ...(novelChapters ?? []).map((c) => ({ ...c, kind: 'novel' as const })),
+  ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+  const updatedSeries = (series ?? []).filter((item) =>
+    allChapters.some((c) => c.series_id === item.id),
+  );
+
   return (
-    <main className="min-h-screen flex flex-col items-center">
-      <div className="flex-1 w-full flex flex-col gap-20 items-center">
-        <nav className="w-full flex justify-center border-b border-b-foreground/10 h-16">
-          <div className="w-full max-w-5xl flex justify-between items-center p-3 px-5 text-sm">
-            <div className="flex gap-5 items-center font-semibold">
-              <Link href={"/"}>Next.js Supabase Starter</Link>
-              <div className="flex items-center gap-2">
-                <DeployButton />
-              </div>
-            </div>
-            {!hasEnvVars ? (
-              <EnvVarWarning />
-            ) : (
-              <Suspense>
-                <AuthButton />
-              </Suspense>
-            )}
-          </div>
-        </nav>
-        <div className="flex-1 flex flex-col gap-20 max-w-5xl p-5">
-          <Hero />
-          <main className="flex-1 flex flex-col gap-6 px-4">
-            <h2 className="font-medium text-xl mb-4">Next steps</h2>
-            {hasEnvVars ? <SignUpUserSteps /> : <ConnectSupabaseSteps />}
-          </main>
+    <>
+      <section className="collection-hero">
+        <div>
+          <span className="collection-kicker">THE LOXADA COLLECTION</span>
+          <h1>Your next great<br />adventure awaits.</h1>
+          <Link className="button" href="/manga">Explore collection</Link>
         </div>
+        <div className="collection-books">
+          {(series ?? []).slice(0, 2).map((item) => {
+            const coverUrl = resolveCoverUrl(supabase, item.cover_path);
+            return (
+              <Link key={item.id} href={`/series/${item.slug}`} className="collection-book">
+                {coverUrl ? <img src={coverUrl} alt={item.title} /> : <span>{item.title}</span>}
+              </Link>
+            );
+          })}
+        </div>
+      </section>
 
-        <footer className="w-full flex items-center justify-center border-t mx-auto text-center text-xs gap-8 py-16">
-          <p>
-            Powered by{" "}
-            <a
-              href="https://supabase.com/?utm_source=create-next-app&utm_medium=template&utm_term=nextjs"
-              target="_blank"
-              className="font-bold hover:underline"
-              rel="noreferrer"
-            >
-              Supabase
-            </a>
-          </p>
-          <ThemeSwitcher />
-        </footer>
+      <div className="sectionhead">
+        <h2>Recently updated</h2>
+        <Link href="/manga">View all →</Link>
       </div>
-    </main>
+      {error ? (
+        <p className="empty-state">Unable to load titles. Please try again.</p>
+      ) : updatedSeries.length ? (
+        <div className="dex-updates collection-updates dex-feed">
+          {updatedSeries.map((item) => {
+            const coverUrl = resolveCoverUrl(supabase, item.cover_path);
+            return (
+              <article className="dex-update" key={item.id}>
+                <Link className="dex-thumb" href={`/series/${item.slug}`}>
+                  {coverUrl && <img src={coverUrl} alt={item.title} />}
+                </Link>
+                <div className="dex-info">
+                  <Link className="dex-title" href={`/series/${item.slug}`}>{item.title}</Link>
+                  <small>{item.genre || (item.series_type === 'light_novel' ? 'Light Novel' : 'Manga')}</small>
+                  {allChapters
+                    .filter((c) => c.series_id === item.id)
+                    .slice(0, 3)
+                    .map((c) => (
+                      <Link className="dex-chapter" key={`${c.kind}-${c.id}`} href={`/read/${c.kind}/${c.id}`}>
+                        <span>Chapter {c.chapter_number}{c.title ? ' · ' + c.title : ''}</span>
+                        <time>{new Date(c.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}</time>
+                      </Link>
+                    ))}
+                  <Link className="dex-all" href={`/series/${item.slug}`}>Show all chapters →</Link>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <p>Published chapter updates will appear here as creators release new chapters.</p>
+        </div>
+      )}
+
+      <div className="sectionhead">
+        <h2>Recently Added</h2>
+        <Link href="/manga">View all →</Link>
+      </div>
+      {series?.length ? (
+        <div className="lox-recent dex-shelf">
+          {series.map((item) => {
+            const coverUrl = resolveCoverUrl(supabase, item.cover_path);
+            return (
+              <Link className="title-card" key={item.id} href={`/series/${item.slug}`}>
+                <div className="cover">
+                  {coverUrl ? <img src={coverUrl} alt={item.title} /> : <span>Cover coming soon</span>}
+                </div>
+                <h3>{item.title}</h3>
+                <p>{item.genre || (item.series_type === 'light_novel' ? 'Light Novel' : 'Manga')}</p>
+              </Link>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <p>No published titles yet. Creators can publish new manga and light novels from Creator Studio.</p>
+        </div>
+      )}
+
+      {!!products?.length && (
+        <>
+          <div className="sectionhead">
+            <h2>From the Store</h2>
+            <Link href="/shop">Browse all →</Link>
+          </div>
+          <div className="lox-market">
+            {products.map((p) => {
+              const coverUrl = resolveCoverUrl(supabase, p.cover_path);
+              return (
+                <Link className="title-card" key={p.id} href={`/shop#product-${p.id}`}>
+                  <div className="cover">
+                    {coverUrl ? <img src={coverUrl} alt={p.title} /> : <span>{p.title}</span>}
+                    <span className="fmt-badge">{p.format}</span>
+                    <span className="price-badge">{formatPHP(Number(p.price))}</span>
+                  </div>
+                  <h3>{p.title}</h3>
+                </Link>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </>
   );
 }

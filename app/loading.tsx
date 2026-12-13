@@ -1,0 +1,1 @@
+export default function Loading(){return <section className="card" role="status" aria-live="polite"><p>Loading Loxada Books…</p></section>}

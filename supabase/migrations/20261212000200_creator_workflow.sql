@@ -1,0 +1,12 @@
+alter table public.manga_series add column if not exists series_type text not null default 'manga' check (series_type in ('manga','light_novel'));
+create index if not exists manga_series_type_status_created_idx on public.manga_series(series_type, publication_status, created_at desc);
+drop policy if exists "authors create own draft series" on public.manga_series;
+create policy "authors create own draft series" on public.manga_series for insert to authenticated with check (creator_id=auth.uid() and publication_status='draft' and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='author' and p.status='active'));
+drop policy if exists "authors update own draft series" on public.manga_series;
+create policy "authors update own draft series" on public.manga_series for update to authenticated using (creator_id=auth.uid() and publication_status in ('draft','rejected') and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='author' and p.status='active')) with check (creator_id=auth.uid() and publication_status in ('draft','pending','rejected') and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='author' and p.status='active'));
+drop policy if exists "authors create own draft chapters" on public.chapters;
+create policy "authors create own draft chapters" on public.chapters for insert to authenticated with check (status='draft' and exists(select 1 from public.manga_series s join public.profiles p on p.id=s.creator_id where s.id=series_id and s.creator_id=auth.uid() and p.role='author' and p.status='active'));
+drop policy if exists "authors update own draft chapters" on public.chapters;
+create policy "authors update own draft chapters" on public.chapters for update to authenticated using (status in ('draft','rejected') and exists(select 1 from public.manga_series s where s.id=series_id and s.creator_id=auth.uid())) with check (status in ('draft','pending','rejected') and exists(select 1 from public.manga_series s where s.id=series_id and s.creator_id=auth.uid()));
+grant select, insert, update on public.manga_series to authenticated;
+grant select, insert, update on public.chapters to authenticated;
