@@ -5,7 +5,11 @@ import NovelReader from './NovelReader';
 
 export const dynamic = 'force-dynamic';
 
-export default async function NovelChapterPage({ params }: { params: Promise<{ chapterId: string }> }) {
+export default async function NovelChapterPage({
+  params,
+}: {
+  params: Promise<{ chapterId: string }>;
+}) {
   const { chapterId: rawId } = await params;
   const id = Number(rawId);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
@@ -50,9 +54,17 @@ export default async function NovelChapterPage({ params }: { params: Promise<{ c
       <div className="empty-state">
         <p className="eyebrow">PREMIUM CHAPTER</p>
         <h1>Chapter access required</h1>
-        <p>This light-novel chapter is paid. Sign in with an account that owns it to read.</p>
-        {!user && <Link className="button" href="/login">Log in</Link>}
-        <p><Link href={`/series/${series.slug}`}>Return to {series.title}</Link></p>
+        <p>This light-novel chapter is paid. Sign in with an account that unlocked it to read.</p>
+        {!user && (
+          <Link className="btn" href="/login">
+            Log in
+          </Link>
+        )}
+        <p style={{ marginTop: 14 }}>
+          <Link className="section-link" href={`/series/${series.slug}`}>
+            Return to {series.title}
+          </Link>
+        </p>
       </div>
     );
   }
@@ -60,11 +72,11 @@ export default async function NovelChapterPage({ params }: { params: Promise<{ c
   const [{ data: chapters }, { data: prefs }] = await Promise.all([
     supabase
       .from('novel_chapters')
-      .select('id,chapter_number')
+      .select('id,chapter_number,title')
       .eq('series_id', series.id)
       .eq('status', 'published')
       .order('chapter_number', { ascending: true }),
-    user
+    user && role === 'customer'
       ? supabase
           .from('user_reader_preferences')
           .select('font_size,theme')
@@ -76,16 +88,20 @@ export default async function NovelChapterPage({ params }: { params: Promise<{ c
   const index = (chapters ?? []).findIndex((item) => item.id === chapter.id);
   const previous = index > 0 ? chapters?.[index - 1] : null;
   const next = index >= 0 && index < (chapters?.length ?? 0) - 1 ? chapters?.[index + 1] : null;
-  const href = (chapterId: number) => `/read/novel/${chapterId}`;
+  const href = (targetId: number) => `/read/novel/${targetId}`;
 
   return (
     <>
-      <div className="reader-head">
-        <p className="crumbs"><Link href={`/series/${series.slug}`}>{series.title}</Link> / Chapter {chapter.chapter_number}</p>
-        <p className="eyebrow">LIGHT NOVEL READER</p>
-        <h1>{chapter.title || `Chapter ${chapter.chapter_number}`}</h1>
-        <p className="muted">{series.title}</p>
+      <div style={{ maxWidth: 860, margin: '0 auto 14px' }}>
+        <nav className="crumbs">
+          <Link href={`/series/${series.slug}`}>{series.title}</Link> /{' '}
+          <span>Chapter {chapter.chapter_number}</span>
+        </nav>
+        <h1 style={{ fontSize: 'clamp(1.35rem, 2.3vw, 1.9rem)', margin: 0 }}>
+          {chapter.title || `Chapter ${chapter.chapter_number}`}
+        </h1>
       </div>
+
       <NovelReader
         chapterId={chapter.id}
         seriesId={chapter.series_id}
@@ -96,6 +112,7 @@ export default async function NovelChapterPage({ params }: { params: Promise<{ c
         backHref={`/series/${series.slug}`}
         previousHref={previous ? href(previous.id) : null}
         nextHref={next ? href(next.id) : null}
+        chapters={chapters ?? []}
       />
     </>
   );

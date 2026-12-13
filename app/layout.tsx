@@ -43,67 +43,70 @@ export default async function RootLayout({
           account={account}
           count={(cart ?? []).reduce((n, c) => n + Number(c.quantity), 0)}
         />
-        <main className="editorial-content" id="main-content">
+        <main className="lx-main" id="main-content">
           {children}
         </main>
-        <footer className="editorial-footer">
-          <div>
-            <strong>Loxada Books</strong>
-            <p>
-              {role === 'admin'
-                ? 'Store administration & operations.'
-                : role === 'author'
-                  ? 'Creator publishing workspace.'
-                  : 'Stories worth discovering.'}
-            </p>
+        <footer className="lx-footer">
+          <div className="lx-footer-inner">
+            <div>
+              <strong>Loxada Books</strong>
+              <p className="muted" style={{ fontSize: 13.5, maxWidth: 280 }}>
+                {role === 'admin'
+                  ? 'Store administration, inventory control, and moderation console.'
+                  : role === 'author'
+                    ? 'Independent publishing workspace for manga and light novel creators.'
+                    : 'Discover serialized manga, light novels, and collector print editions.'}
+              </p>
+            </div>
+            {role === 'admin' ? (
+              <>
+                <div>
+                  <strong>Catalog</strong>
+                  <Link href="/admin/products">Products</Link>
+                  <Link href="/admin/series">Series &amp; chapters</Link>
+                </div>
+                <div>
+                  <strong>Operations</strong>
+                  <Link href="/admin/orders">Orders</Link>
+                  <Link href="/admin/authors">Creator applications</Link>
+                </div>
+                <div>
+                  <strong>Insights</strong>
+                  <Link href="/admin">Overview</Link>
+                  <Link href="/admin/analytics">BI &amp; Analytics</Link>
+                </div>
+              </>
+            ) : role === 'author' ? (
+              <>
+                <div>
+                  <strong>Workspace</strong>
+                  <Link href="/creator">Creator Studio</Link>
+                </div>
+                <div />
+                <div />
+              </>
+            ) : (
+              <>
+                <div>
+                  <strong>Browse</strong>
+                  <Link href="/manga">Manga</Link>
+                  <Link href="/light-novels">Light novels</Link>
+                  <Link href="/shop">Bookstore</Link>
+                </div>
+                <div>
+                  <strong>Publishing</strong>
+                  <Link href="/creator">Become a creator</Link>
+                </div>
+                <div>
+                  <strong>Account</strong>
+                  <Link href="/library">My library</Link>
+                  <Link href="/orders">Orders</Link>
+                  <Link href="/cart">Cart</Link>
+                </div>
+              </>
+            )}
+            <div className="lx-footer-copy">© {new Date().getFullYear()} Loxada Books</div>
           </div>
-          {role === 'admin' ? (
-            <>
-              <div>
-                <strong>Catalog</strong>
-                <Link href="/admin/products">Products</Link>
-                <Link href="/admin/series">Series &amp; chapters</Link>
-              </div>
-              <div>
-                <strong>Operations</strong>
-                <Link href="/admin/orders">Orders</Link>
-                <Link href="/admin/authors">Creator applications</Link>
-              </div>
-              <div>
-                <strong>Insights</strong>
-                <Link href="/admin">Overview</Link>
-                <Link href="/admin/analytics">Analytics</Link>
-              </div>
-            </>
-          ) : role === 'author' ? (
-            <>
-              <div>
-                <strong>Studio</strong>
-                <Link href="/creator">Creator Studio</Link>
-              </div>
-              <div />
-              <div />
-            </>
-          ) : (
-            <>
-              <div>
-                <strong>Shop</strong>
-                <Link href="/manga">Manga</Link>
-                <Link href="/light-novels">Light novels</Link>
-                <Link href="/shop">Bookstore</Link>
-              </div>
-              <div>
-                <strong>Create</strong>
-                <Link href="/creator">Become a creator</Link>
-              </div>
-              <div>
-                <strong>Account</strong>
-                <Link href="/library">My library</Link>
-                <Link href="/orders">Orders</Link>
-              </div>
-            </>
-          )}
-          <small>© {new Date().getFullYear()} Loxada Books</small>
         </footer>
       </body>
     </html>

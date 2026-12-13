@@ -1,7 +1,70 @@
+import Link from 'next/link';
+import {
+  BarChart3,
+  Clock,
+  Layers,
+  PackageCheck,
+  Receipt,
+  ShoppingBag,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { formatPHP } from '@/lib/commerce';
 
 export const dynamic = 'force-dynamic';
+
+type OrderRow = {
+  id: number;
+  order_number: string;
+  total: number | string;
+  payment_status: string;
+  order_status: string;
+  created_at: string;
+  order_items: {
+    product_id: number;
+    title_snapshot: string;
+    quantity: number;
+    unit_price: number | string;
+    unit_cost: number | string;
+    edition: string;
+  }[];
+};
+
+async function fetchAllAnalyticsOrders(sb: Awaited<ReturnType<typeof createClient>>, yearFilter: string) {
+  const PAGE = 1000;
+  const rows: OrderRow[] = [];
+  for (let batch = 0; batch < 50; batch++) {
+    const from = batch * PAGE;
+    let q = sb
+      .from('orders')
+      .select(
+        'id,order_number,total,payment_status,order_status,created_at,order_items(product_id,title_snapshot,quantity,unit_price,unit_cost,edition)',
+      )
+      .neq('order_status', 'cancelled')
+      .order('created_at', { ascending: true })
+      .range(from, from + PAGE - 1);
+
+    if (yearFilter) {
+      q = q
+        .gte('created_at', `${yearFilter}-01-01T00:00:00Z`)
+        .lte('created_at', `${yearFilter}-12-31T23:59:59Z`);
+    }
+
+    const { data, error } = await q;
+    if (error) return { rows: [] as OrderRow[], error };
+    if (!data?.length) break;
+    rows.push(...(data as OrderRow[]));
+    if (data.length < PAGE) break;
+  }
+  return { rows, error: null };
+}
+
+function compactPHP(val: number) {
+  if (val >= 1_000_000) return `₱${(val / 1_000_000).toFixed(1)}M`;
+  if (val >= 1_000) return `₱${Math.round(val / 1_000)}k`;
+  return `₱${Math.round(val)}`;
+}
 
 export default async function Analytics({
   searchParams,
@@ -13,27 +76,29 @@ export default async function Analytics({
   const grain = ['year', 'quarter', 'month', 'day'].includes(p.grain ?? '') ? p.grain! : 'month';
   const yearFilter = /^20\d\d$/.test(p.year ?? '') ? p.year! : '';
 
-  let ordersQuery = sb
-    .from('orders')
-    .select('id,order_number,total,payment_status,order_status,created_at,order_items(product_id,title_snapshot,quantity,unit_price,unit_cost,edition)')
-    .neq('order_status', 'cancelled')
-    .order('created_at', { ascending: true });
-
+  let expQuery = sb.from('operating_expenses').select('amount,expense_date,category').limit(5000);
   if (yearFilter) {
-    ordersQuery = ordersQuery
+    expQuery = expQuery.gte('expense_date', `${yearFilter}-01-01`).lte('expense_date', `${yearFilter}-12-31`);
+  }
+
+  let refQuery = sb.from('refunds').select('amount,status,created_at').eq('status', 'completed').limit(5000);
+  if (yearFilter) {
+    refQuery = refQuery
       .gte('created_at', `${yearFilter}-01-01T00:00:00Z`)
       .lte('created_at', `${yearFilter}-12-31T23:59:59Z`);
   }
 
-  const [{ data: orders, error: ordersError }, { data: products }, { data: expenses }, { data: refunds }] = await Promise.all([
-    ordersQuery,
-    sb.from('products').select('id,title,format,stock,status').order('title'),
-    sb.from('operating_expenses').select('amount,expense_date,category'),
-    sb.from('refunds').select('amount,status').eq('status', 'completed'),
-  ]);
+  const [{ rows: orders, error: ordersError }, { data: products }, { data: expenses }, { data: refunds }] =
+    await Promise.all([
+      fetchAllAnalyticsOrders(sb, yearFilter),
+      sb.from('products').select('id,title,format,stock,status').order('title'),
+      expQuery,
+      refQuery,
+    ]);
 
   const productMeta = new Map((products ?? []).map((pr) => [pr.id, pr]));
-  const paidOrders = (orders ?? []).filter((o) => o.payment_status === 'paid');
+  const paidOrders = orders.filter((o) => o.payment_status === 'paid');
+  const pendingOrders = orders.filter((o) => o.payment_status !== 'paid');
 
   let totalUnits = 0;
   let grossRevenue = 0;
@@ -87,106 +152,317 @@ export default async function Analytics({
   const totalExpenses = (expenses ?? []).reduce((sum, e) => sum + Number(e.amount), 0);
   const totalRefunds = (refunds ?? []).reduce((sum, r) => sum + Number(r.amount), 0);
   const netProfit = grossRevenue - totalCost - totalExpenses - totalRefunds;
-  const periods = [...byPeriod.entries()].sort(([a], [b]) => a.localeCompare(b));
-  const peakPeriodRevenue = Math.max(1, ...periods.map(([, v]) => v.revenue));
+
+  const allPeriods = [...byPeriod.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const chartPeriods = grain === 'day' && allPeriods.length > 35 ? allPeriods.slice(-35) : allPeriods;
+  const peakPeriodRevenue = Math.max(1, ...chartPeriods.map(([, v]) => v.revenue));
+
   const topProducts = [...byProduct.values()].sort((a, b) => b.units - a.units).slice(0, 8);
   const peakUnits = Math.max(1, ...topProducts.map((x) => x.units));
-  const pendingOrders = (orders ?? []).filter((o) => o.payment_status !== 'paid');
+  const formatsSorted = [...byFormat.entries()].sort(([, a], [, b]) => b.revenue - a.revenue);
+  const maxStock = Math.max(1, ...(products ?? []).map((pr) => pr.stock));
+
+  // SVG Chart dimensions
+  const svgW = 760;
+  const svgH = 240;
+  const padL = 56;
+  const padR = 16;
+  const padT = 18;
+  const padB = 34;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+  const barStep = chartPeriods.length ? plotW / chartPeriods.length : plotW;
+  const barW = Math.max(4, Math.min(34, barStep * 0.68));
+  const tickEvery = Math.max(1, Math.ceil(chartPeriods.length / 8));
 
   return (
-    <section className="bi-dashboard">
-      <div className="admin-welcome">
-        <small>MERCHANDISE DEPARTMENT</small>
-        <h1>BI &amp; Analytics</h1>
-        <p>Live store revenue, unit volume, and inventory metrics from Supabase.</p>
+    <>
+      <div className="console-hero">
+        <div>
+          <p className="eyebrow">BUSINESS INTELLIGENCE</p>
+          <h1>Revenue &amp; Catalog Analytics</h1>
+          <p>
+            Live aggregation across {orders.length.toLocaleString()} non-cancelled orders
+            {yearFilter ? ` in ${yearFilter}` : ' (all time)'}.
+          </p>
+        </div>
       </div>
 
-      <form className="catalog-toolbar" method="get">
-        <label>Year
-          <input name="year" defaultValue={yearFilter} placeholder="All (e.g. 2026)" maxLength={4} />
+      <form className="filter-bar" method="get" action="/admin/analytics">
+        <label>
+          Year filter
+          <input name="year" defaultValue={yearFilter} placeholder="All (e.g. 2025)" maxLength={4} style={{ width: 140 }} />
         </label>
-        <label>Time grain
-          <select name="grain" defaultValue={grain}>
-            <option value="year">year</option>
-            <option value="quarter">quarter</option>
-            <option value="month">month</option>
-            <option value="day">day</option>
+        <label>
+          Time grain
+          <select name="grain" defaultValue={grain} style={{ width: 140 }}>
+            <option value="year">Year</option>
+            <option value="quarter">Quarter</option>
+            <option value="month">Month</option>
+            <option value="day">Day</option>
           </select>
         </label>
-        <button className="button" type="submit">Apply filters</button>
+        <button className="btn btn-sm" type="submit">
+          Apply filters
+        </button>
+        {(yearFilter || grain !== 'month') && (
+          <Link className="btn btn-sm btn-ghost" href="/admin/analytics">
+            Reset
+          </Link>
+        )}
       </form>
 
       {ordersError ? (
-        <p className="alert" role="alert">Unable to load analytics data.</p>
+        <p className="alert" role="alert">
+          Unable to load analytics data.
+        </p>
       ) : (
         <>
-          <h3>Live financial summary (paid orders)</h3>
-          <div className="admin-kpis">
-            <div className="admin-kpi"><small>Paid orders</small><strong>{paidOrders.length}</strong></div>
-            <div className="admin-kpi"><small>Pending / COD orders</small><strong>{pendingOrders.length}</strong></div>
-            <div className="admin-kpi"><small>Units sold</small><strong>{totalUnits.toLocaleString()}</strong></div>
-            <div className="admin-kpi"><small>Gross revenue</small><strong>{formatPHP(grossRevenue)}</strong></div>
-            <div className="admin-kpi"><small>Acquisition costs</small><strong>{formatPHP(totalCost)}</strong></div>
-            <div className="admin-kpi"><small>Net operating profit</small><strong>{formatPHP(netProfit)}</strong></div>
+          <div className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-card-top">
+                <span>Paid orders</span>
+                <ShoppingBag className="ico-sm" />
+              </div>
+              <strong>{paidOrders.length.toLocaleString()}</strong>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-card-top">
+                <span>Pending / COD</span>
+                <Clock className="ico-sm" />
+              </div>
+              <strong>{pendingOrders.length.toLocaleString()}</strong>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-card-top">
+                <span>Units sold</span>
+                <PackageCheck className="ico-sm" />
+              </div>
+              <strong>{totalUnits.toLocaleString()}</strong>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-card-top">
+                <span>Gross revenue</span>
+                <TrendingUp className="ico-sm" />
+              </div>
+              <strong>{formatPHP(grossRevenue)}</strong>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-card-top">
+                <span>COGS &amp; OpEx</span>
+                <Receipt className="ico-sm" />
+              </div>
+              <strong>{formatPHP(totalCost + totalExpenses)}</strong>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-card-top">
+                <span>Net profit</span>
+                <Wallet className="ico-sm" />
+              </div>
+              <strong>{formatPHP(netProfit)}</strong>
+            </div>
           </div>
 
-          <div className="bi-chart-grid">
-            <section className="admin-panel">
-              <h3>Revenue by {grain}</h3>
-              {periods.length ? periods.map(([period, val]) => (
-                <div className="bi-bar-row" key={period}>
-                  <span>{period}</span>
-                  <div className="bi-bar-track">
-                    <div style={{ width: `${Math.max(0, (val.revenue / peakPeriodRevenue) * 100)}%` }} />
+          <section className="panel" style={{ marginBottom: 20 }}>
+            <div className="panel-head">
+              <div>
+                <h2>
+                  <BarChart3 className="ico" style={{ verticalAlign: '-3px', marginRight: 8 }} />
+                  Revenue trend by {grain}
+                </h2>
+                <p className="muted" style={{ margin: '2px 0 0', fontSize: 12.5 }}>
+                  {chartPeriods.length} period buckets rendered (hover bars for exact amounts)
+                  {grain === 'day' && allPeriods.length > 35 ? ' · showing latest 35 days' : ''}
+                </p>
+              </div>
+              <span className="pill pill-paid">Peak {formatPHP(peakPeriodRevenue)}</span>
+            </div>
+
+            {!chartPeriods.length ? (
+              <div className="empty-state">
+                <p>No paid orders recorded for this period yet.</p>
+              </div>
+            ) : (
+              <svg
+                className="chart-svg"
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                role="img"
+                aria-label={`Paid order revenue grouped by ${grain}`}
+              >
+                {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+                  const y = padT + plotH * (1 - frac);
+                  return (
+                    <g key={frac}>
+                      <line x1={padL} y1={y} x2={svgW - padR} y2={y} stroke="#ebe3d6" strokeWidth="1" />
+                      <text
+                        x={padL - 8}
+                        y={y + 4}
+                        textAnchor="end"
+                        fontSize="10"
+                        fill="#786b61"
+                      >
+                        {compactPHP(peakPeriodRevenue * frac)}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {chartPeriods.map(([label, val], idx) => {
+                  const h = Math.max(2, (val.revenue / peakPeriodRevenue) * plotH);
+                  const x = padL + idx * barStep + (barStep - barW) / 2;
+                  const y = padT + plotH - h;
+                  const showTick = idx % tickEvery === 0 || idx === chartPeriods.length - 1;
+                  return (
+                    <g key={label}>
+                      <rect
+                        x={x}
+                        y={y}
+                        width={barW}
+                        height={h}
+                        rx={Math.min(4, barW / 3)}
+                        fill={idx === chartPeriods.length - 1 ? '#a24c36' : '#596d51'}
+                        opacity={0.9}
+                      >
+                        <title>
+                          {label}: {formatPHP(val.revenue)} ({val.units.toLocaleString()} units)
+                        </title>
+                      </rect>
+                      {showTick && (
+                        <text
+                          x={x + barW / 2}
+                          y={svgH - 10}
+                          textAnchor="middle"
+                          fontSize="10"
+                          fill="#63554c"
+                        >
+                          {label}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+            )}
+          </section>
+
+          <div className="panel-grid-2">
+            <section className="panel">
+              <div className="panel-head">
+                <h3>Best sellers (units)</h3>
+                <span className="pill">Top {topProducts.length}</span>
+              </div>
+              {topProducts.length ? (
+                topProducts.map((item) => (
+                  <div className="bar-row" key={item.title}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.title}>
+                      {item.title}
+                    </span>
+                    <div className="bar-track">
+                      <div
+                        className="bar-fill"
+                        style={{
+                          width: `${(item.units / peakUnits) * 100}%`,
+                          background: 'var(--lx-accent)',
+                        }}
+                      />
+                    </div>
+                    <strong style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>
+                      {item.units.toLocaleString()} · {compactPHP(item.revenue)}
+                    </strong>
                   </div>
-                  <strong>{formatPHP(val.revenue)}</strong>
-                </div>
-              )) : <p>No paid orders recorded for this period yet.</p>}
+                ))
+              ) : (
+                <p className="muted">No completed item sales recorded yet.</p>
+              )}
             </section>
 
-            <section className="admin-panel">
-              <h3>Best sellers (units)</h3>
-              {topProducts.length ? topProducts.map((item) => (
-                <div key={item.title}>
-                  <small>{item.title} · {item.units.toLocaleString()} units ({formatPHP(item.revenue)})</small>
-                  <div className="bi-bar-track">
-                    <div style={{ width: `${(item.units / peakUnits) * 100}%` }} />
-                  </div>
-                </div>
-              )) : <p>No completed item sales recorded yet.</p>}
-            </section>
-
-            <section className="admin-panel">
-              <h3>Sales by format</h3>
-              {[...byFormat.entries()].length ? [...byFormat.entries()].map(([fmt, val]) => (
-                <div key={fmt}>
-                  <small>{fmt} · {val.units} units · {formatPHP(val.revenue)}</small>
-                  <div className="bi-bar-track">
-                    <div style={{ width: `${(val.revenue / Math.max(1, grossRevenue)) * 100}%` }} />
-                  </div>
-                </div>
-              )) : <p>No format breakdown available yet.</p>}
-            </section>
-
-            <section className="admin-panel">
-              <h3>Current inventory · live stock</h3>
-              {products?.length ? products.map((x) => (
-                <div key={x.id}>
-                  <small>{x.title} ({x.status}) · {x.stock} units</small>
-                  <div className="bi-bar-track">
-                    <div
-                      style={{
-                        width: `${(x.stock / Math.max(1, ...products.map((pr) => pr.stock))) * 100}%`,
-                        background: x.stock <= 5 ? '#985039' : undefined,
-                      }}
-                    />
-                  </div>
-                </div>
-              )) : <p>No products in catalog yet.</p>}
+            <section className="panel">
+              <div className="panel-head">
+                <h3>Sales by format</h3>
+                <Layers className="ico-sm muted" />
+              </div>
+              {formatsSorted.length ? (
+                formatsSorted.map(([fmt, val]) => {
+                  const pct = Math.round((val.revenue / Math.max(1, grossRevenue)) * 100);
+                  return (
+                    <div className="bar-row" key={fmt}>
+                      <span>
+                        <strong>{fmt}</strong> ({pct}%)
+                      </span>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{ width: `${(val.revenue / Math.max(1, grossRevenue)) * 100}%` }}
+                        />
+                      </div>
+                      <strong style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>
+                        {formatPHP(val.revenue)}
+                      </strong>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="muted">No format breakdown available yet.</p>
+              )}
             </section>
           </div>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h3>Current inventory · live stock ({products?.length ?? 0} titles)</h3>
+              <Link className="section-link" href="/admin/products">
+                Manage stock
+              </Link>
+            </div>
+            {products?.length ? (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Title</th>
+                      <th>Format</th>
+                      <th>Status</th>
+                      <th>Stock level</th>
+                      <th>Units</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products.map((x) => (
+                      <tr key={x.id}>
+                        <td>
+                          <strong>{x.title}</strong>
+                        </td>
+                        <td>{x.format}</td>
+                        <td>
+                          <span className={`pill pill-${x.status}`}>{x.status}</span>
+                        </td>
+                        <td style={{ minWidth: 160 }}>
+                          <div className="bar-track">
+                            <div
+                              className="bar-fill"
+                              style={{
+                                width: `${(x.stock / maxStock) * 100}%`,
+                                background: x.stock <= 5 ? 'var(--lx-accent)' : 'var(--lx-sage)',
+                              }}
+                            />
+                          </div>
+                        </td>
+                        <td>
+                          <span className={x.stock <= 5 ? 'pill pill-pending' : ''}>
+                            {x.stock} units
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted">No products in catalog yet.</p>
+            )}
+          </section>
         </>
       )}
-    </section>
+    </>
   );
 }

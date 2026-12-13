@@ -10,7 +10,9 @@ export default function AuthSubmitButton({
   pendingLabel: string;
 }) {
   const { pending } = useFormStatus();
-  return <button className="button auth-submit" type="submit" disabled={pending}>
-    {pending ? pendingLabel : children}
-  </button>;
+  return (
+    <button className="btn" type="submit" disabled={pending} style={{ width: '100%' }}>
+      {pending ? pendingLabel : children}
+    </button>
+  );
 }

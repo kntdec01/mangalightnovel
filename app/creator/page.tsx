@@ -1,6 +1,19 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import {
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Layers,
+  PenTool,
+  PlusCircle,
+  UploadCloud,
+} from 'lucide-react';
+import { FilePreviewField } from '@/components/creator/FilePreviewField';
+import BookCover from '@/components/ui/BookCover';
 import { getAuthContext } from '@/lib/auth/roles';
+import { resolveCoverUrl } from '@/lib/commerce';
 import {
   applyAsCreator,
   createMangaChapter,
@@ -11,20 +24,30 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+type CreatorTab = 'series' | 'new-series' | 'upload';
+
 export default async function CreatorPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; tab?: string; series?: string }>;
 }) {
   const params = await searchParams;
+  const activeTab: CreatorTab =
+    params.tab === 'new-series' || params.tab === 'upload' ? params.tab : 'series';
+  const selectedSeriesId = Number(params.series) || undefined;
+
   const { supabase: sb, user, profile, role } = await getAuthContext();
   if (role === 'admin') redirect('/admin');
+
   if (!user) {
     return (
-      <section className="card">
-        <h1>Creator Studio</h1>
-        <p>Log in to apply as a creator and manage your series.</p>
-        <Link className="button" href="/login">Log in</Link>
+      <section className="empty-state" style={{ marginTop: 24 }}>
+        <PenTool className="ico-lg" style={{ margin: '0 auto 10px', opacity: 0.7 }} />
+        <h1>Loxada Creator Studio</h1>
+        <p>Log in with your reader account to apply as an author or publish original series and chapters.</p>
+        <Link className="btn" href="/login">
+          Log in to continue
+        </Link>
       </section>
     );
   }
@@ -39,7 +62,7 @@ export default async function CreatorPage({
     role === 'author'
       ? sb
           .from('manga_series')
-          .select('id,title,slug,series_type,publication_status,review_note')
+          .select('id,title,slug,genre,synopsis,cover_path,series_type,publication_status,review_note,created_at')
           .eq('creator_id', user.id)
           .order('created_at', { ascending: false })
       : Promise.resolve({ data: [] as any[] }),
@@ -47,129 +70,483 @@ export default async function CreatorPage({
 
   const app = apps?.[0];
   const approved = role === 'author';
-  const mangaSeries = (series ?? []).filter((s) => s.series_type === 'manga');
-  const novelSeries = (series ?? []).filter((s) => s.series_type === 'light_novel');
+  const allSeries = series ?? [];
+  const mangaSeries = allSeries.filter((s) => s.series_type === 'manga');
+  const novelSeries = allSeries.filter((s) => s.series_type === 'light_novel');
+  const publishedCount = allSeries.filter((s) => s.publication_status === 'published').length;
+  const pendingOrDraftCount = allSeries.filter(
+    (s) => s.publication_status === 'pending' || s.publication_status === 'draft',
+  ).length;
+
+  const preselectedManga = mangaSeries.find((s) => s.id === selectedSeriesId)?.id ?? mangaSeries[0]?.id;
+  const preselectedNovel = novelSeries.find((s) => s.id === selectedSeriesId)?.id ?? novelSeries[0]?.id;
+
+  if (!approved) {
+    return (
+      <div style={{ maxWidth: 680, margin: '0 auto' }}>
+        <div className="console-hero">
+          <div>
+            <p className="eyebrow">CREATOR ONBOARDING</p>
+            <h1>Become a Loxada Creator</h1>
+            <p>
+              Signed in as {profile?.display_name || user.email}. Apply to publish manga and light novels directly
+              to readers.
+            </p>
+          </div>
+        </div>
+
+        {params.error && (
+          <div className="alert" role="alert">
+            <p style={{ margin: 0 }}>{params.error}</p>
+          </div>
+        )}
+        {params.message && (
+          <div className="notice" role="status">
+            <p style={{ margin: 0 }}>{params.message}</p>
+          </div>
+        )}
+
+        <section className="panel">
+          {app?.status === 'pending' ? (
+            <div style={{ display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="pill pill-pending">Pending review</span>
+                <strong>Pen name: {app.pen_name}</strong>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>
+                Our editorial team is reviewing your application submitted on{' '}
+                {new Date(app.created_at).toLocaleDateString('en-PH')}. We will activate Creator Studio as soon as it is
+                approved.
+              </p>
+            </div>
+          ) : app?.status === 'approved' ? (
+            <div style={{ display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="pill pill-approved">Approved</span>
+                <strong>Welcome to Loxada Creators</strong>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>
+                Your application was approved. Refresh this page or sign in again if your Creator Studio workspace has
+                not appeared yet.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="panel-head">
+                <h2>Creator verification form</h2>
+                {app?.status === 'rejected' && <span className="pill pill-rejected">Revision requested</span>}
+              </div>
+              {app?.review_note && (
+                <p className="alert" role="status">
+                  Review note: {app.review_note}
+                </p>
+              )}
+              <form action={applyAsCreator} className="auth-form">
+                <label>
+                  Pen name
+                  <input
+                    name="pen_name"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    defaultValue={app?.pen_name ?? ''}
+                    placeholder="Your author or studio name"
+                  />
+                </label>
+                <label>
+                  Short biography
+                  <textarea
+                    name="biography"
+                    rows={4}
+                    maxLength={2000}
+                    placeholder="Share your creative background, genres, and upcoming stories."
+                  />
+                </label>
+                <label>
+                  Portfolio URL (optional)
+                  <input name="portfolio_url" type="url" placeholder="https://..." />
+                </label>
+                <button className="btn" type="submit">
+                  Submit creator application
+                </button>
+              </form>
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
-    <>
-      <div className="page-head">
-        <p className="eyebrow">CREATOR WORKSPACE</p>
-        <h1>Creator Studio</h1>
-        <p>Welcome, {profile?.display_name || user.email}. Manage your application and original stories.</p>
-      </div>
-      {params.error && <div className="alert" role="alert"><p>{params.error}</p></div>}
-      {params.message && <div className="notice"><p>{params.message}</p></div>}
+    <div className="console-shell">
+      <aside className="console-sidebar">
+        <p className="eyebrow">PUBLISHING</p>
+        <h2>Creator Studio</h2>
+        <nav aria-label="Creator studio sections">
+          <Link href="/creator" className={activeTab === 'series' ? 'is-active' : ''}>
+            <BookOpen className="ico-sm" /> My Series ({allSeries.length})
+          </Link>
+          <Link href="/creator?tab=new-series" className={activeTab === 'new-series' ? 'is-active' : ''}>
+            <PlusCircle className="ico-sm" /> Create Series
+          </Link>
+          <Link href="/creator?tab=upload" className={activeTab === 'upload' ? 'is-active' : ''}>
+            <UploadCloud className="ico-sm" /> Upload Chapter
+          </Link>
+        </nav>
+      </aside>
 
-      {!approved && (
-        <section className="card">
-          <h2>Become a Loxada creator</h2>
-          {app?.status === 'pending' ? (
-            <p>Your application under the pen name <strong>{app.pen_name}</strong> is waiting for review.</p>
-          ) : app?.status === 'approved' ? (
-            <p>Your application was approved. Refresh the page or sign in again if your creator role has not updated.</p>
-          ) : (
-            <form action={applyAsCreator} className="auth-form">
-              <label>Pen name<input name="pen_name" required minLength={2} maxLength={80} placeholder="Your author name" /></label>
-              <label>Short biography<textarea name="biography" rows={4} maxLength={2000} placeholder="Tell readers a little about yourself." /></label>
-              <label>Portfolio URL (optional)<input name="portfolio_url" type="url" placeholder="https://..." /></label>
-              <button className="button" type="submit">Submit creator application</button>
-            </form>
-          )}
-          {app?.review_note && <p className="admin-help">Review note: {app.review_note}</p>}
-        </section>
-      )}
+      <div className="console-main">
+        <div className="console-hero">
+          <div>
+            <p className="eyebrow">CREATOR WORKSPACE</p>
+            <h1>Creator Studio</h1>
+            <p>
+              Welcome back, {profile?.display_name || user.email}. Draft new titles, upload chapters, and track
+              editorial reviews.
+            </p>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Link className="btn btn-sm btn-ghost" href="/creator?tab=new-series">
+              <PlusCircle className="ico-sm" /> New series
+            </Link>
+            <Link className="btn btn-sm" href="/creator?tab=upload">
+              <UploadCloud className="ico-sm" /> Upload chapter
+            </Link>
+          </div>
+        </div>
 
-      {approved && (
-        <>
-          <section className="card">
-            <h2>Create a series</h2>
-            <form action={createSeries} className="auth-form">
-              <label>Series title<input name="title" required minLength={2} maxLength={140} placeholder="Enter your story title" /></label>
-              <label>Type
-                <select name="series_type" defaultValue="manga">
-                  <option value="manga">Manga</option>
-                  <option value="light_novel">Light Novel</option>
-                </select>
-              </label>
-              <label>Genre<input name="genre" maxLength={100} placeholder="Action, Fantasy, Romance" /></label>
-              <label>Synopsis<textarea name="synopsis" rows={4} maxLength={5000} placeholder="Introduce your story." /></label>
-              <label>Cover image (optional)<input type="file" name="cover" accept="image/jpeg,image/png,image/webp" /></label>
-              <button className="button" type="submit">Save as draft</button>
-            </form>
-          </section>
+        {params.error && (
+          <div className="alert" role="alert">
+            <p style={{ margin: 0 }}>{params.error}</p>
+          </div>
+        )}
+        {params.message && (
+          <div className="notice" role="status">
+            <p style={{ margin: 0 }}>{params.message}</p>
+          </div>
+        )}
 
-          {mangaSeries.length > 0 && (
-            <section className="card">
-              <h2>Add manga chapter</h2>
-              <form action={createMangaChapter} className="auth-form">
-                <label>Series
-                  <select name="series_id" required>
-                    {mangaSeries.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-                  </select>
-                </label>
-                <label>Chapter number<input type="number" name="chapter_number" step="0.1" min="0" required /></label>
-                <label>Chapter title<input name="title" maxLength={140} placeholder="Optional title" /></label>
-                <label>Access
-                  <select name="access_type" defaultValue="free">
-                    <option value="free">Free</option>
-                    <option value="paid">Paid</option>
-                  </select>
-                </label>
-                <label>Page images (PNG/JPG/WebP, ordered by selection)<input type="file" name="pages" accept="image/jpeg,image/png,image/webp" multiple required /></label>
-                <button className="button" type="submit">Upload &amp; submit chapter for review</button>
-              </form>
-            </section>
-          )}
+        <div className="kpi-grid">
+          <div className="kpi-card">
+            <div className="kpi-card-top">
+              <span>Your series</span>
+              <Layers className="ico-sm" />
+            </div>
+            <strong>{allSeries.length}</strong>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-card-top">
+              <span>Published live</span>
+              <CheckCircle2 className="ico-sm" />
+            </div>
+            <strong>{publishedCount}</strong>
+          </div>
+          <div className="kpi-card">
+            <div className="kpi-card-top">
+              <span>Drafts &amp; in review</span>
+              <Clock className="ico-sm" />
+            </div>
+            <strong>{pendingOrDraftCount}</strong>
+          </div>
+        </div>
 
-          {novelSeries.length > 0 && (
-            <section className="card">
-              <h2>Add light novel chapter</h2>
-              <form action={createNovelChapter} className="auth-form">
-                <label>Series
-                  <select name="series_id" required>
-                    {novelSeries.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-                  </select>
-                </label>
-                <label>Chapter number<input type="number" name="chapter_number" step="0.1" min="0" required /></label>
-                <label>Chapter title<input name="title" maxLength={140} placeholder="Optional title" /></label>
-                <label>Access
-                  <select name="access_type" defaultValue="free">
-                    <option value="free">Free</option>
-                    <option value="paid">Paid</option>
-                  </select>
-                </label>
-                <label>Chapter content<textarea name="content" rows={10} required minLength={20} placeholder="Write or paste your chapter text..." /></label>
-                <button className="button" type="submit">Submit chapter for review</button>
-              </form>
-            </section>
-          )}
+        <nav className="tabs-bar" aria-label="Studio workspace views">
+          <Link href="/creator" className={activeTab === 'series' ? 'is-active' : ''}>
+            My Series ({allSeries.length})
+          </Link>
+          <Link href="/creator?tab=new-series" className={activeTab === 'new-series' ? 'is-active' : ''}>
+            Create New Series
+          </Link>
+          <Link href="/creator?tab=upload" className={activeTab === 'upload' ? 'is-active' : ''}>
+            Upload Chapter
+          </Link>
+        </nav>
 
-          <section className="card">
-            <h2>Your series</h2>
-            {series?.length ? (
-              series.map((s) => (
-                <article className="admin-panel" key={s.id}>
-                  <strong>{s.title}</strong> — {s.series_type === 'light_novel' ? 'Light Novel' : 'Manga'} · <span className="pill">{s.publication_status}</span>
-                  {s.review_note && <p className="admin-help">Review note: {s.review_note}</p>}
-                  {(s.publication_status === 'draft' || s.publication_status === 'rejected') && (
-                    <form action={submitSeriesForReview}>
-                      <input type="hidden" name="series_id" value={s.id} />
-                      <button className="button button-sm" type="submit">Submit for review</button>
-                    </form>
-                  )}
-                  {s.publication_status === 'published' && (
-                    <p><Link href={`/series/${s.slug}`}>View published series →</Link></p>
-                  )}
-                </article>
-              ))
-            ) : (
+        {activeTab === 'series' && (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Your catalog ({allSeries.length})</h2>
+              <Link className="btn btn-sm" href="/creator?tab=new-series">
+                <PlusCircle className="ico-sm" /> Create series
+              </Link>
+            </div>
+
+            {!allSeries.length ? (
               <div className="empty-state">
-                <p>You have not created a series yet.</p>
+                <BookOpen className="ico-lg" style={{ margin: '0 auto 10px', opacity: 0.6 }} />
+                <h2>No series yet</h2>
+                <p>Start by creating a Manga or Light Novel draft with a synopsis and optional cover image.</p>
+                <Link className="btn" href="/creator?tab=new-series">
+                  Create your first series
+                </Link>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: 14 }}>
+                {allSeries.map((s) => {
+                  const coverUrl = resolveCoverUrl(sb, s.cover_path);
+                  const kindLabel = s.series_type === 'light_novel' ? 'Light Novel' : 'Manga';
+                  return (
+                    <article
+                      key={s.id}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '76px minmax(0, 1fr)',
+                        gap: 16,
+                        padding: 16,
+                        borderRadius: 'var(--lx-radius-sm)',
+                        border: '1px solid var(--lx-border)',
+                        background: 'var(--lx-bg)',
+                        alignItems: 'start',
+                      }}
+                    >
+                      <BookCover title={s.title} coverUrl={coverUrl} kicker={kindLabel} size="sm" />
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                            alignItems: 'center',
+                            marginBottom: 6,
+                          }}
+                        >
+                          <strong style={{ fontSize: 16 }}>{s.title}</strong>
+                          <span className={`pill pill-${s.publication_status}`}>{s.publication_status}</span>
+                          <span className="pill">{kindLabel}</span>
+                          {s.genre && (
+                            <span className="muted" style={{ fontSize: 12.5 }}>
+                              {s.genre}
+                            </span>
+                          )}
+                        </div>
+
+                        {s.synopsis && (
+                          <p
+                            className="muted"
+                            style={{
+                              margin: '0 0 10px',
+                              fontSize: 13.5,
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            {s.synopsis}
+                          </p>
+                        )}
+
+                        {s.review_note && (
+                          <p className="muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
+                            <strong>Editorial note:</strong> {s.review_note}
+                          </p>
+                        )}
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                          {(s.publication_status === 'draft' || s.publication_status === 'rejected') && (
+                            <form action={submitSeriesForReview}>
+                              <input type="hidden" name="series_id" value={s.id} />
+                              <button className="btn btn-sm" type="submit">
+                                Submit series for review
+                              </button>
+                            </form>
+                          )}
+                          <Link className="btn btn-sm btn-ghost" href={`/creator?tab=upload&series=${s.id}`}>
+                            <UploadCloud className="ico-sm" /> Add chapter
+                          </Link>
+                          {s.publication_status === 'published' && (
+                            <Link className="btn btn-sm btn-soft" href={`/series/${s.slug}`}>
+                              View published page
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
-        </>
-      )}
-    </>
+        )}
+
+        {activeTab === 'new-series' && (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Create a new series</h2>
+              <span className="pill pill-draft">Starts as draft</span>
+            </div>
+            <form action={createSeries} className="auth-form">
+              <div className="panel-grid-2">
+                <label>
+                  Series title
+                  <input
+                    name="title"
+                    required
+                    minLength={2}
+                    maxLength={140}
+                    placeholder="Enter your story title"
+                  />
+                </label>
+                <label>
+                  Format
+                  <select name="series_type" defaultValue="manga">
+                    <option value="manga">Manga (illustrated chapters)</option>
+                    <option value="light_novel">Light Novel (prose chapters)</option>
+                  </select>
+                </label>
+              </div>
+              <label>
+                Genres (comma separated)
+                <input name="genre" maxLength={100} placeholder="Action, Fantasy, Slice of Life" />
+              </label>
+              <label>
+                Synopsis
+                <textarea
+                  name="synopsis"
+                  rows={4}
+                  maxLength={5000}
+                  placeholder="Introduce the setting, premise, and characters..."
+                />
+              </label>
+              <FilePreviewField
+                name="cover"
+                label="Cover image (optional)"
+                accept="image/jpeg,image/png,image/webp"
+                helper="Recommended 2:3 portrait cover (JPG, PNG, or WebP). Generative cover art is used if omitted."
+              />
+              <div>
+                <button className="btn" type="submit">
+                  <PlusCircle className="ico-sm" /> Save series draft
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {activeTab === 'upload' && (
+          <div style={{ display: 'grid', gap: 18 }}>
+            {!allSeries.length && (
+              <section className="empty-state">
+                <h2>Create a series before uploading chapters</h2>
+                <p>Chapters attach to one of your Manga or Light Novel series.</p>
+                <Link className="btn" href="/creator?tab=new-series">
+                  Create a series first
+                </Link>
+              </section>
+            )}
+
+            {mangaSeries.length > 0 && (
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>
+                    <UploadCloud className="ico" style={{ verticalAlign: '-3px', marginRight: 8 }} />
+                    Upload Manga chapter
+                  </h2>
+                  <span className="pill">{mangaSeries.length} manga series</span>
+                </div>
+                <form action={createMangaChapter} className="auth-form">
+                  <div className="panel-grid-2">
+                    <label>
+                      Manga series
+                      <select name="series_id" defaultValue={preselectedManga} required>
+                        {mangaSeries.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Access tier
+                      <select name="access_type" defaultValue="free">
+                        <option value="free">Free to read</option>
+                        <option value="paid">Paid / Premium</option>
+                      </select>
+                    </label>
+                    <label>
+                      Chapter number
+                      <input type="number" name="chapter_number" step="0.1" min="0" required placeholder="e.g. 1" />
+                    </label>
+                    <label>
+                      Chapter title (optional)
+                      <input name="title" maxLength={140} placeholder="e.g. The First Sparks" />
+                    </label>
+                  </div>
+                  <FilePreviewField
+                    name="pages"
+                    label="Chapter page images"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    required
+                    helper="Select PNG, JPG, or WebP files in reading order. Readers can switch between Single Page and Webtoon Strip modes."
+                  />
+                  <div>
+                    <button className="btn" type="submit">
+                      Upload &amp; submit manga chapter
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+
+            {novelSeries.length > 0 && (
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>
+                    <FileText className="ico" style={{ verticalAlign: '-3px', marginRight: 8 }} />
+                    Publish Light Novel chapter
+                  </h2>
+                  <span className="pill">{novelSeries.length} novel series</span>
+                </div>
+                <form action={createNovelChapter} className="auth-form">
+                  <div className="panel-grid-2">
+                    <label>
+                      Light Novel series
+                      <select name="series_id" defaultValue={preselectedNovel} required>
+                        {novelSeries.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Access tier
+                      <select name="access_type" defaultValue="free">
+                        <option value="free">Free to read</option>
+                        <option value="paid">Paid / Premium</option>
+                      </select>
+                    </label>
+                    <label>
+                      Chapter number
+                      <input type="number" name="chapter_number" step="0.1" min="0" required placeholder="e.g. 1" />
+                    </label>
+                    <label>
+                      Chapter title (optional)
+                      <input name="title" maxLength={140} placeholder="e.g. Ash and Moonlight" />
+                    </label>
+                  </div>
+                  <label>
+                    Chapter prose
+                    <textarea
+                      name="content"
+                      rows={12}
+                      required
+                      minLength={20}
+                      placeholder="Write or paste your chapter paragraphs separated by blank lines..."
+                    />
+                  </label>
+                  <div>
+                    <button className="btn" type="submit">
+                      Submit light novel chapter for review
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import BookCover from '@/components/ui/BookCover';
 
 export default function AuthPanel({
   eyebrow,
@@ -11,28 +13,49 @@ export default function AuthPanel({
   description?: string;
   children: React.ReactNode;
 }) {
-  return <section className="auth-layout">
-    <aside className="auth-story" aria-label="Loxada Books">
-      <Link href="/" className="auth-story-brand">LOXADA <span>BOOKS</span></Link>
-      <div className="auth-story-copy">
-        <p className="auth-story-kicker">A home for adventurous readers</p>
-        <h2>Stories worth discovering.</h2>
-        <p>Find your next favorite manga or light novel, follow a series, and keep your place in every story.</p>
+  return (
+    <section className="auth-layout">
+      <aside className="auth-story" aria-label="Loxada Books">
+        <Link href="/" className="auth-story-brand">
+          LOXADA <span>BOOKS</span>
+        </Link>
+
+        <div className="auth-story-copy">
+          <p className="eyebrow" style={{ color: '#e9c9a6' }}>
+            READ · DISCOVER · COLLECT
+          </p>
+          <h2>Stories worth keeping.</h2>
+          <p>
+            Follow ongoing manga and light novels, sync your reading place across devices, and
+            collect physical &amp; digital editions.
+          </p>
+        </div>
+
+        <div className="hero-showcase" aria-hidden="true">
+          <div className="hero-book" style={{ width: 126 }}>
+            <BookCover title="Lanterns Over Kyoto" kicker="LIGHT NOVEL" subtitle="Mei Tanaka" />
+          </div>
+          <div className="hero-book" style={{ width: 126 }}>
+            <BookCover title="Blade of the Last Dawn" kicker="MANGA" subtitle="Akira Sato" />
+          </div>
+        </div>
+      </aside>
+
+      <div className="auth-form-col">
+        <div className="auth-card">
+          <Link
+            href="/"
+            className="section-link"
+            style={{ marginBottom: 20, display: 'inline-flex' }}
+          >
+            <ArrowLeft className="ico-sm" /> Back to Loxada Books
+          </Link>
+          <p className="eyebrow">{eyebrow}</p>
+          <h1>{title}</h1>
+          {description && <p className="muted">{description}</p>}
+          {children}
+        </div>
       </div>
-      <div className="auth-cover-stack" aria-hidden="true">
-        <div className="auth-cover auth-cover-back"><span>STORIES<br />TO KEEP</span></div>
-        <div className="auth-cover auth-cover-front"><small>LOXADA ORIGINAL</small><strong>Blade of<br />the Last<br />Dawn</strong><span>ADVENTURE · FANTASY</span></div>
-      </div>
-      <p className="auth-story-foot">Discover · Read · Collect</p>
-    </aside>
-    <div className="auth-form-column">
-      <Link href="/" className="auth-home-link">← Back to Loxada Books</Link>
-      <section className="card auth-card">
-        <p className="eyebrow">{eyebrow}</p>
-        <h1>{title}</h1>
-        {description && <p className="auth-description">{description}</p>}
-        {children}
-      </section>
-    </div>
-  </section>;
+    </section>
+  );
 }

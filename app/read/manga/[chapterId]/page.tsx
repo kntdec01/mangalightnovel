@@ -6,7 +6,10 @@ import MangaReader from './MangaReader';
 
 export const dynamic = 'force-dynamic';
 
-export default async function MangaChapterPage({ params, searchParams }: {
+export default async function MangaChapterPage({
+  params,
+  searchParams,
+}: {
   params: Promise<{ chapterId: string }>;
   searchParams: Promise<{ page?: string }>;
 }) {
@@ -17,14 +20,18 @@ export default async function MangaChapterPage({ params, searchParams }: {
   const { supabase, user, role } = await getAuthContext();
   if (role === 'admin') redirect('/admin');
 
-  const { data: chapter } = await supabase.from('chapters')
+  const { data: chapter } = await supabase
+    .from('chapters')
     .select('id,series_id,chapter_number,title,status,access_type')
-    .eq('id', id).maybeSingle();
+    .eq('id', id)
+    .maybeSingle();
   if (!chapter) notFound();
 
-  const { data: series } = await supabase.from('manga_series')
+  const { data: series } = await supabase
+    .from('manga_series')
     .select('id,title,slug,creator_id,publication_status')
-    .eq('id', chapter.series_id).maybeSingle();
+    .eq('id', chapter.series_id)
+    .maybeSingle();
   if (!series) notFound();
 
   const isCreator = !!user && role === 'author' && user.id === series.creator_id;
@@ -35,25 +42,50 @@ export default async function MangaChapterPage({ params, searchParams }: {
 
   let hasPurchase = false;
   if (user && chapter.access_type === 'paid') {
-    const { data: entitlement } = await supabase.from('user_library')
-      .select('id').eq('user_id', user.id).eq('chapter_id', chapter.id).maybeSingle();
+    const { data: entitlement } = await supabase
+      .from('user_library')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('chapter_id', chapter.id)
+      .maybeSingle();
     hasPurchase = !!entitlement;
   }
   const canRead = chapter.access_type !== 'paid' || isCreator || hasPurchase;
   if (!canRead) {
-    return <div className="empty-state">
-      <p className="eyebrow">PREMIUM CHAPTER</p><h1>Chapter access required</h1>
-      <p>This chapter is paid. Sign in with the account that purchased it to read it.</p>
-      {!user && <Link className="button" href="/login">Log in</Link>}
-      <p><Link href={`/series/${series.slug}`}>Return to {series.title}</Link></p>
-    </div>;
+    return (
+      <div className="empty-state">
+        <p className="eyebrow">PREMIUM CHAPTER</p>
+        <h1>Chapter access required</h1>
+        <p>This chapter is paid. Sign in with the account that unlocked it to read.</p>
+        {!user && (
+          <Link className="btn" href="/login">
+            Log in
+          </Link>
+        )}
+        <p style={{ marginTop: 14 }}>
+          <Link className="section-link" href={`/series/${series.slug}`}>
+            Return to {series.title}
+          </Link>
+        </p>
+      </div>
+    );
   }
 
   const admin = createStorageAdminClient();
   const pageClient = admin ?? supabase;
-  const { data: pageRows, error: pageError } = await pageClient.from('chapter_pages')
-    .select('id,page_number,image_path').eq('chapter_id', chapter.id)
-    .order('page_number', { ascending: true });
+  const [{ data: pageRows, error: pageError }, { data: siblingChapters }] = await Promise.all([
+    pageClient
+      .from('chapter_pages')
+      .select('id,page_number,image_path')
+      .eq('chapter_id', chapter.id)
+      .order('page_number', { ascending: true }),
+    supabase
+      .from('chapters')
+      .select('id,chapter_number,title')
+      .eq('series_id', series.id)
+      .eq('status', 'published')
+      .order('chapter_number', { ascending: true }),
+  ]);
 
   const pages: { id: number; page_number: number; image_url: string }[] = [];
   for (const row of pageRows ?? []) {
@@ -61,25 +93,53 @@ export default async function MangaChapterPage({ params, searchParams }: {
     if (!/^https?:\/\//i.test(imageUrl)) {
       const objectPath = imageUrl.replace(/^loxada-pages\//, '').replace(/^\//, '');
       const signer = admin ?? supabase;
-      const { data: signed, error } = await signer.storage.from('loxada-pages').createSignedUrl(objectPath, 3600);
+      const { data: signed, error } = await signer.storage
+        .from('loxada-pages')
+        .createSignedUrl(objectPath, 3600);
       imageUrl = !error && signed?.signedUrl ? signed.signedUrl : '';
     }
     if (imageUrl) pages.push({ id: row.id, page_number: row.page_number, image_url: imageUrl });
   }
 
+  const idx = (siblingChapters ?? []).findIndex((c) => c.id === chapter.id);
+  const previous = idx > 0 ? siblingChapters?.[idx - 1] : null;
+  const next =
+    idx >= 0 && idx < (siblingChapters?.length ?? 0) - 1 ? siblingChapters?.[idx + 1] : null;
+
   const query = await searchParams;
   const requestedPage = Number(query.page ?? '1');
-  const initialPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const initialPage =
+    Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
-  return <>
-    <div className="reader-head">
-      <p className="crumbs"><Link href={`/series/${series.slug}`}>{series.title}</Link> / Chapter {chapter.chapter_number}</p>
-      <p className="eyebrow">MANGA READER</p>
-      <h1>{chapter.title || `Chapter ${chapter.chapter_number}`}</h1>
-      <p className="muted">Your reading progress is saved to My Library when you are signed in.</p>
-    </div>
-    {pageError && <div className="notice">The chapter page list could not be loaded. Check the chapter's page records and storage permissions.</div>}
-    {pages.length === 0 && !pageError && <div className="notice">No page images are available yet. If pages are uploaded to the private loxada-pages bucket, configure the server-only SUPABASE_SECRET_KEY to create secure, temporary image links.</div>}
-    <MangaReader pages={pages} chapterId={chapter.id} seriesId={chapter.series_id} initialPage={initialPage} backHref={`/series/${series.slug}`} canSaveProgress={!!user && role === 'customer'} />
-  </>;
+  return (
+    <>
+      <div style={{ marginBottom: 14 }}>
+        <nav className="crumbs">
+          <Link href={`/series/${series.slug}`}>{series.title}</Link> /{' '}
+          <span>Chapter {chapter.chapter_number}</span>
+        </nav>
+        <h1 style={{ fontSize: 'clamp(1.35rem, 2.3vw, 1.9rem)', margin: 0 }}>
+          {chapter.title || `Chapter ${chapter.chapter_number}`}
+        </h1>
+      </div>
+
+      {pageError && (
+        <div className="alert">
+          The chapter page list could not be loaded. Check page records and storage permissions.
+        </div>
+      )}
+
+      <MangaReader
+        pages={pages}
+        chapterId={chapter.id}
+        seriesId={chapter.series_id}
+        initialPage={initialPage}
+        backHref={`/series/${series.slug}`}
+        canSaveProgress={!!user && role === 'customer'}
+        chapters={siblingChapters ?? []}
+        previousHref={previous ? `/read/manga/${previous.id}` : null}
+        nextHref={next ? `/read/manga/${next.id}` : null}
+      />
+    </>
+  );
 }

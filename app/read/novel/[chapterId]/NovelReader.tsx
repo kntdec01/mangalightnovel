@@ -2,7 +2,11 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, ArrowRight, Minus, Plus } from 'lucide-react';
 import { saveNovelProgress, saveReaderPreferences } from '../../actions';
+
+type ChapterOption = { id: number; chapter_number: number; title?: string | null };
 
 export default function NovelReader({
   chapterId,
@@ -14,6 +18,7 @@ export default function NovelReader({
   previousHref,
   nextHref,
   backHref,
+  chapters = [],
 }: {
   chapterId: number;
   seriesId: number;
@@ -24,9 +29,12 @@ export default function NovelReader({
   previousHref: string | null;
   nextHref: string | null;
   backHref: string;
+  chapters?: ChapterOption[];
 }) {
+  const router = useRouter();
   const [fontSize, setFontSize] = useState(initialFontSize);
   const [theme, setTheme] = useState<'paper' | 'night' | 'sepia'>(initialTheme);
+  const [scrollPct, setScrollPct] = useState(0);
   const [saving, startSaving] = useTransition();
 
   useEffect(() => {
@@ -36,11 +44,23 @@ export default function NovelReader({
     });
   }, [chapterId, seriesId, isAuthenticated]);
 
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      setScrollPct(max > 0 ? Math.min(100, Math.round((window.scrollY / max) * 100)) : 100);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   function updateFont(value: number) {
-    setFontSize(value);
+    const clamped = Math.max(14, Math.min(26, value));
+    setFontSize(clamped);
     if (isAuthenticated) {
       startSaving(() => {
-        void saveReaderPreferences(value, theme);
+        void saveReaderPreferences(clamped, theme);
       });
     }
   }
@@ -55,33 +75,104 @@ export default function NovelReader({
   }
 
   return (
-    <section className={`novel-reader novel-${theme}`}>
-      <div className="reader-tools">
-        <label>Text size
-          <input type="range" min="14" max="26" value={fontSize} onChange={(event) => updateFont(Number(event.target.value))} />
-          <span>{fontSize}px</span>
-        </label>
-        <label>Reading theme
-          <select value={theme} onChange={(event) => updateTheme(event.target.value as 'paper' | 'night' | 'sepia')}>
+    <section className={`novel-studio novel-${theme}`}>
+      <div className="novel-progress-bar" aria-hidden="true">
+        <div style={{ width: `${scrollPct}%` }} />
+      </div>
+
+      <div className="novel-tools">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <Link className="btn btn-sm btn-ghost" href={backHref}>
+            <ArrowLeft className="ico-sm" /> Series
+          </Link>
+          {chapters.length > 0 && (
+            <select
+              aria-label="Select chapter"
+              value={chapterId}
+              onChange={(e) => router.push(`/read/novel/${e.target.value}`)}
+            >
+              {chapters.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  Ch. {ch.chapter_number}
+                  {ch.title ? ` · ${ch.title}` : ''}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => updateFont(fontSize - 1)}
+            disabled={fontSize <= 14}
+            aria-label="Decrease font size"
+          >
+            <Minus className="ico-sm" />
+          </button>
+          <span style={{ fontSize: 13, fontWeight: 600, minWidth: 38, textAlign: 'center' }}>
+            {fontSize}px
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => updateFont(fontSize + 1)}
+            disabled={fontSize >= 26}
+            aria-label="Increase font size"
+          >
+            <Plus className="ico-sm" />
+          </button>
+
+          <select
+            aria-label="Reading theme"
+            value={theme}
+            onChange={(event) =>
+              updateTheme(event.target.value as 'paper' | 'night' | 'sepia')
+            }
+          >
             <option value="paper">Paper</option>
             <option value="sepia">Sepia</option>
             <option value="night">Night</option>
           </select>
-        </label>
+        </div>
       </div>
+
       <article className="novel-content" style={{ fontSize: `${fontSize}px` }}>
-        {content.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph.trim()}</p>)}
+        {content.split(/\n{2,}/).map((paragraph, index) => (
+          <p key={index}>{paragraph.trim()}</p>
+        ))}
       </article>
-      <div className="reader-nav">
-        {previousHref ? <Link href={previousHref}>← Previous chapter</Link> : <span />}
-        <Link href={backHref}>Chapter list</Link>
-        {nextHref ? <Link className="primary" href={nextHref}>Next chapter →</Link> : <span />}
+
+      <div className="reader-footer-nav">
+        {previousHref ? (
+          <Link className="btn btn-sm btn-ghost" href={previousHref}>
+            <ArrowLeft className="ico-sm" /> Previous chapter
+          </Link>
+        ) : (
+          <Link className="btn btn-sm btn-ghost" href={backHref}>
+            Chapter list
+          </Link>
+        )}
+
+        <span style={{ fontSize: 12.5, opacity: 0.75 }}>
+          {isAuthenticated
+            ? saving
+              ? 'Saving progress…'
+              : 'Progress & typography synced'
+            : 'Log in as a reader to sync progress'}
+        </span>
+
+        {nextHref ? (
+          <Link className="btn btn-sm" href={nextHref}>
+            Next chapter <ArrowRight className="ico-sm" />
+          </Link>
+        ) : (
+          <Link className="btn btn-sm btn-ghost" href={backHref}>
+            Finish chapter
+          </Link>
+        )}
       </div>
-      <p className="reader-progress">
-        {isAuthenticated
-          ? (saving ? 'Saving reading progress…' : 'Reading progress and preferences are saved to your account.')
-          : 'Log in to save your reading progress and reader preferences across devices.'}
-      </p>
     </section>
   );
 }

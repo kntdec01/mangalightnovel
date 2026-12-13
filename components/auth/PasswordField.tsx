@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 
 export default function PasswordField({
   name,
@@ -17,24 +18,32 @@ export default function PasswordField({
 }) {
   const [visible, setVisible] = useState(false);
 
-  return <label className="auth-field">
-    <span>{label}</span>
-    <span className="auth-password-wrap">
-      <input
-        type={visible ? 'text' : 'password'}
-        name={name}
-        required
-        autoComplete={autoComplete}
-        minLength={minLength}
-      />
-      <button
-        type="button"
-        className="auth-password-toggle"
-        aria-label={visible ? 'Hide password' : 'Show password'}
-        aria-pressed={visible}
-        onClick={() => setVisible((current) => !current)}
-      >{visible ? 'Hide' : 'Show'}</button>
-    </span>
-    {hint && <small>{hint}</small>}
-  </label>;
+  return (
+    <label>
+      <span>{label}</span>
+      <span className="auth-pw-wrap">
+        <input
+          type={visible ? 'text' : 'password'}
+          name={name}
+          required
+          autoComplete={autoComplete}
+          minLength={minLength}
+        />
+        <button
+          type="button"
+          className="auth-pw-toggle"
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          aria-pressed={visible}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? <EyeOff className="ico-sm" /> : <Eye className="ico-sm" />}
+        </button>
+      </span>
+      {hint && (
+        <small className="muted" style={{ fontWeight: 400 }}>
+          {hint}
+        </small>
+      )}
+    </label>
+  );
 }
