@@ -45,13 +45,13 @@ export default async function AdminSeriesPage({
     supabase
       .from('chapters')
       .select('id,series_id,chapter_number,title,status,access_type,manga_series(title)')
-      .in('status', ['pending', 'draft', 'rejected'])
+      .in('status', ['pending', 'draft', 'rejected', 'approved', 'published'])
       .order('created_at', { ascending: false })
       .limit(60),
     supabase
       .from('novel_chapters')
       .select('id,series_id,chapter_number,title,status,access_type,manga_series(title)')
-      .in('status', ['pending', 'draft', 'rejected'])
+      .in('status', ['pending', 'draft', 'rejected', 'approved', 'published'])
       .order('created_at', { ascending: false })
       .limit(60),
   ]);
@@ -91,15 +91,14 @@ export default async function AdminSeriesPage({
           <p className="eyebrow">EDITORIAL MODERATION</p>
           <h1>Series &amp; Chapter Review</h1>
           <p>
-            {counts.all} series total · {counts.pending} pending review · {pendingChapters.length} chapters awaiting
-            decision
+            {counts.all} series total · {counts.pending} pending review · {pendingChapters.length} chapters listed
           </p>
         </div>
       </div>
 
       {params.error && (
         <p className="alert" role="alert">
-          Moderation action failed. Please verify the record and try again.
+          {params.error}
         </p>
       )}
       {params.message && (
@@ -179,7 +178,7 @@ export default async function AdminSeriesPage({
                       /{series.slug} · Created {new Date(series.created_at).toLocaleDateString('en-PH')}
                     </p>
                     <form
-                      action={reviewSeriesAction}
+                      action={reviewSeriesAction.bind(null, 'published')}
                       style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}
                     >
                       <input type="hidden" name="id" value={series.id} />
@@ -191,16 +190,16 @@ export default async function AdminSeriesPage({
                         style={{ flex: '1 1 240px', minHeight: 36, padding: '6px 10px' }}
                       />
                       {series.publication_status !== 'published' && (
-                        <button className="btn btn-sm" type="submit" name="decision" value="published">
+                        <button className="btn btn-sm" type="submit" formAction={reviewSeriesAction.bind(null, 'published')}>
                           Publish
                         </button>
                       )}
                       {series.publication_status === 'published' ? (
-                        <button className="btn btn-sm btn-ghost" type="submit" name="decision" value="unpublished">
+                        <button className="btn btn-sm btn-ghost" type="submit" formAction={reviewSeriesAction.bind(null, 'unpublished')}>
                           Unpublish
                         </button>
                       ) : (
-                        <button className="btn btn-sm btn-ghost" type="submit" name="decision" value="rejected">
+                        <button className="btn btn-sm btn-ghost" type="submit" formAction={reviewSeriesAction.bind(null, 'rejected')}>
                           Reject
                         </button>
                       )}
@@ -217,13 +216,13 @@ export default async function AdminSeriesPage({
         <div className="panel-head">
           <h2>
             <BookCheck className="ico" style={{ verticalAlign: '-3px', marginRight: 8 }} />
-            Chapters awaiting publish ({pendingChapters.length})
+            Chapter moderation ({pendingChapters.length})
           </h2>
         </div>
 
         {!pendingChapters.length ? (
           <div className="empty-state">
-            <p>All submitted manga and light novel chapters have been processed.</p>
+            <p>No chapters found.</p>
           </div>
         ) : (
           <div className="table-wrap">
@@ -262,7 +261,7 @@ export default async function AdminSeriesPage({
                       </td>
                       <td>
                         <form
-                          action={reviewChapterAction}
+                          action={reviewChapterAction.bind(null, 'published')}
                           style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
                         >
                           <input type="hidden" name="kind" value={ch.kind} />
@@ -273,10 +272,10 @@ export default async function AdminSeriesPage({
                             maxLength={2000}
                             style={{ width: 180, minHeight: 34, padding: '4px 8px' }}
                           />
-                          <button className="btn btn-sm" type="submit" name="decision" value="published">
+                          <button className="btn btn-sm" type="submit" formAction={reviewChapterAction.bind(null, 'published')}>
                             Publish
                           </button>
-                          <button className="btn btn-sm btn-ghost" type="submit" name="decision" value="rejected">
+                          <button className="btn btn-sm btn-ghost" type="submit" formAction={reviewChapterAction.bind(null, 'rejected')}>
                             Reject
                           </button>
                         </form>
