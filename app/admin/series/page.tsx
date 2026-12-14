@@ -177,6 +177,9 @@ export default async function AdminSeriesPage({
                     <p className="muted" style={{ margin: '0 0 10px', fontSize: 12.5 }}>
                       /{series.slug} · Created {new Date(series.created_at).toLocaleDateString('en-PH')}
                     </p>
+{series.publication_status === 'rejected' ? (
+                      <button type="button" className="btn btn-sm btn-ghost" disabled style={{color:'#a33'}}>REJECTED</button>
+                    ) : (
                     <form
                       action={reviewSeriesAction.bind(null, 'published')}
                       style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}
@@ -204,6 +207,7 @@ export default async function AdminSeriesPage({
                         </button>
                       )}
                     </form>
+                    )}
                   </div>
                 </article>
               );
@@ -260,6 +264,9 @@ export default async function AdminSeriesPage({
                         <span className={`pill pill-${ch.status}`}>{ch.status}</span>
                       </td>
                       <td>
+{ch.status === 'rejected' ? (
+                          <button type="button" className="btn btn-sm btn-ghost" disabled style={{color:'#a33'}}>REJECTED</button>
+                        ) : (
                         <form
                           action={reviewChapterAction.bind(null, 'published')}
                           style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
@@ -279,6 +286,7 @@ export default async function AdminSeriesPage({
                             Reject
                           </button>
                         </form>
+                        )}
                       </td>
                     </tr>
                   );
