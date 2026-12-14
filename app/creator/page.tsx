@@ -20,6 +20,8 @@ import {
   createNovelChapter,
   createSeries,
   submitSeriesForReview,
+  removeDraftManga,
+  hideManga,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -354,6 +356,17 @@ export default async function CreatorPage({
                             </form>
                           )}
                           {s.series_type === "manga" && <Link className="btn btn-sm" href={`/creator/manage/${s.id}`}>Manage manga</Link>}
+                          {s.series_type === 'manga' && ['draft','published'].includes(s.publication_status) && (
+                            <details style={{flexBasis:'100%'}}>
+                              <summary style={{cursor:'pointer',color:'#a33'}}> {s.publication_status === 'draft' ? 'Delete manga' : 'Unpublish manga'} </summary>
+                              <form action={s.publication_status === 'draft' ? removeDraftManga : hideManga} style={{display:'grid',gap:8,marginTop:8}}>
+                                <input type="hidden" name="id" value={s.id}/>
+                                <p className="muted">{s.publication_status === 'draft' ? 'Permanently remove this draft and its chapter/page records. Published chapters or protected reader history prevent deletion.' : 'Hide this manga and its linked product before deletion. Purchased access and order history are protected.'}</p>
+                                <label><input type="checkbox" name="confirm" value="yes" required/> I confirm this action for {s.title}.</label>
+                                <div><button type="submit" className="btn btn-sm btn-ghost" style={{color:'#a33'}}>{s.publication_status === 'draft' ? 'Confirm delete' : 'Confirm unpublish'}</button></div>
+                              </form>
+                            </details>
+                          )}
                           <Link className="btn btn-sm btn-ghost" href={`/creator?tab=upload&series=${s.id}`}>
                             <UploadCloud className="ico-sm" /> Add chapter
                           </Link>
