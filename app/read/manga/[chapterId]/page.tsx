@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/roles';
+import { createStorageAdminClient } from '@/lib/supabase/admin';
 import MangaReader from './MangaReader';
 
 export const dynamic = 'force-dynamic';
@@ -69,6 +70,7 @@ export default async function MangaChapterPage({
   }
 
   const pageClient = supabase;
+  const signer = role === 'admin' ? (createStorageAdminClient() ?? supabase) : supabase;
   const [{ data: pageRows, error: pageError }, { data: siblingChapters }, { data: prefs }] = await Promise.all([
     pageClient
       .from('chapter_pages')
@@ -94,7 +96,7 @@ export default async function MangaChapterPage({
   let pageSigningFailed = false;
   for (const row of pageRows ?? []) {
     const objectPath = row.image_path.replace(/^loxada-pages\//, '').replace(/^\//, '');
-    const { data: signed, error } = await supabase.storage
+    const { data: signed, error } = await signer.storage
       .from('loxada-pages')
       .createSignedUrl(objectPath, 3600);
     if (error || !signed?.signedUrl) {
