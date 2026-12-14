@@ -11,12 +11,12 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { FilePreviewField } from '@/components/creator/FilePreviewField';
+import MangaChapterUploadForm from '@/components/creator/MangaChapterUploadForm';
 import BookCover from '@/components/ui/BookCover';
 import { getAuthContext } from '@/lib/auth/roles';
 import { resolveCoverUrl } from '@/lib/commerce';
 import {
   applyAsCreator,
-  createMangaChapter,
   createNovelChapter,
   createSeries,
   submitSeriesForReview,
@@ -444,48 +444,10 @@ export default async function CreatorPage({
                   </h2>
                   <span className="pill">{mangaSeries.length} manga series</span>
                 </div>
-                <form action={createMangaChapter} className="auth-form">
-                  <div className="panel-grid-2">
-                    <label>
-                      Manga series
-                      <select name="series_id" defaultValue={preselectedManga} required>
-                        {mangaSeries.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Access tier
-                      <select name="access_type" defaultValue="free">
-                        <option value="free">Free to read</option>
-                        <option value="paid">Paid / Premium</option>
-                      </select>
-                    </label>
-                    <label>
-                      Chapter number
-                      <input type="number" name="chapter_number" step="0.1" min="0" required placeholder="e.g. 1" />
-                    </label>
-                    <label>
-                      Chapter title (optional)
-                      <input name="title" maxLength={140} placeholder="e.g. The First Sparks" />
-                    </label>
-                  </div>
-                  <FilePreviewField
-                    name="pages"
-                    label="Chapter page images"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    required
-                    helper="Select PNG, JPG, or WebP files in reading order. Readers can switch between Single Page and Webtoon Strip modes."
-                  />
-                  <div>
-                    <button className="btn" type="submit">
-                      Upload &amp; submit manga chapter
-                    </button>
-                  </div>
-                </form>
+                <MangaChapterUploadForm
+                  series={mangaSeries.map(({ id, title }) => ({ id, title }))}
+                  selectedSeriesId={preselectedManga}
+                />
               </section>
             )}
 

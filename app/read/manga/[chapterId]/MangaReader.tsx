@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,7 +11,7 @@ import {
   Minimize2,
   ScrollText,
 } from 'lucide-react';
-import { saveMangaProgress } from '../../actions';
+import { saveMangaProgress, saveReaderPreferences } from '../../actions';
 
 type ReaderPage = { id: number; page_number: number; image_url: string };
 type ChapterOption = { id: number; chapter_number: number; title: string | null };
@@ -21,6 +21,8 @@ export default function MangaReader({
   chapterId,
   seriesId,
   initialPage,
+  initialMode = 'strip',
+  initialDirection = 'ltr',
   backHref,
   canSaveProgress = false,
   chapters = [],
@@ -31,6 +33,8 @@ export default function MangaReader({
   chapterId: number;
   seriesId: number;
   initialPage: number;
+  initialMode?: 'single' | 'strip';
+  initialDirection?: 'ltr' | 'rtl';
   backHref: string;
   canSaveProgress?: boolean;
   chapters?: ChapterOption[];
@@ -40,17 +44,42 @@ export default function MangaReader({
   const router = useRouter();
   const start = Math.max(1, Math.min(initialPage, pages.length || 1));
   const [page, setPage] = useState(start);
-  const [mode, setMode] = useState<'single' | 'strip'>('single');
+  const [mode, setMode] = useState<'single' | 'strip'>(initialMode);
+  const [direction, setDirection] = useState<'ltr' | 'rtl'>(initialDirection);
   const [fitWidth, setFitWidth] = useState(false);
-  const [saving, startSaving] = useTransition();
+  const [progressState, setProgressState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [preferencesState, setPreferencesState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const current = pages.find((item) => item.page_number === page) ?? pages[0];
 
   useEffect(() => {
     if (!pages.length || !canSaveProgress) return;
-    startSaving(() => {
-      void saveMangaProgress(chapterId, seriesId, page);
-    });
+    let active = true;
+    setProgressState('saving');
+    void saveMangaProgress(chapterId, seriesId, page)
+      .then((result) => {
+        if (active) setProgressState(result.ok ? 'saved' : 'error');
+      })
+      .catch(() => {
+        if (active) setProgressState('error');
+      });
+    return () => {
+      active = false;
+    };
   }, [chapterId, seriesId, page, pages.length, canSaveProgress]);
+
+  async function persistPreferences(preferences: {
+    reader_mode?: 'single' | 'long';
+    direction?: 'ltr' | 'rtl';
+  }) {
+    if (!canSaveProgress) return;
+    setPreferencesState('saving');
+    try {
+      const result = await saveReaderPreferences(preferences);
+      setPreferencesState(result.ok ? 'saved' : 'error');
+    } catch {
+      setPreferencesState('error');
+    }
+  }
 
   function move(next: number) {
     setPage(Math.max(1, Math.min(pages.length, next)));
@@ -67,12 +96,14 @@ export default function MangaReader({
       ) {
         return;
       }
-      if (event.key === 'ArrowLeft') setPage((p) => Math.max(1, p - 1));
-      if (event.key === 'ArrowRight') setPage((p) => Math.min(pages.length, p + 1));
+      const previousKey = direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+      const nextKey = direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+      if (event.key === previousKey) setPage((p) => Math.max(1, p - 1));
+      if (event.key === nextKey) setPage((p) => Math.min(pages.length, p + 1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, pages.length]);
+  }, [direction, mode, pages.length]);
 
   return (
     <section className="reader-studio-manga">
@@ -101,17 +132,35 @@ export default function MangaReader({
           <button
             type="button"
             className={`reader-btn ${mode === 'single' ? 'is-active' : ''}`}
-            onClick={() => setMode('single')}
+            onClick={() => {
+              setMode('single');
+              void persistPreferences({ reader_mode: 'single' });
+            }}
           >
             <Columns className="ico-sm" /> Single Page
           </button>
           <button
             type="button"
             className={`reader-btn ${mode === 'strip' ? 'is-active' : ''}`}
-            onClick={() => setMode('strip')}
+            onClick={() => {
+              setMode('strip');
+              void persistPreferences({ reader_mode: 'long' });
+            }}
           >
             <ScrollText className="ico-sm" /> Long Strip
           </button>
+          <select
+            aria-label="Reading direction"
+            value={direction}
+            onChange={(event) => {
+              const nextDirection = event.target.value === 'rtl' ? 'rtl' : 'ltr';
+              setDirection(nextDirection);
+              void persistPreferences({ direction: nextDirection });
+            }}
+          >
+            <option value="ltr">Left to right</option>
+            <option value="rtl">Right to left</option>
+          </select>
           {mode === 'single' && (
             <button
               type="button"
@@ -134,7 +183,7 @@ export default function MangaReader({
               disabled={page <= 1}
               aria-label="Previous page"
             >
-              <ArrowLeft className="ico-sm" />
+              {direction === 'rtl' ? <ArrowRight className="ico-sm" /> : <ArrowLeft className="ico-sm" />}
             </button>
             <select
               aria-label="Jump to page"
@@ -154,11 +203,17 @@ export default function MangaReader({
               disabled={page >= pages.length}
               aria-label="Next page"
             >
-              <ArrowRight className="ico-sm" />
+              {direction === 'rtl' ? <ArrowLeft className="ico-sm" /> : <ArrowRight className="ico-sm" />}
             </button>
           </div>
         )}
       </div>
+
+      {preferencesState === 'error' && (
+        <p className="alert" role="alert">
+          Reader preferences could not be saved. Please try again.
+        </p>
+      )}
 
       {!pages.length ? (
         <div
@@ -180,7 +235,7 @@ export default function MangaReader({
           ))}
         </div>
       ) : (
-        <div className={`manga-stage-single ${fitWidth ? 'is-fit-width' : ''}`}>
+        <div className={`manga-stage-single ${fitWidth ? 'is-fit-width' : ''} ${direction === 'rtl' ? 'is-rtl' : ''}`}>
           <button
             type="button"
             className="manga-tap-prev"
@@ -218,11 +273,12 @@ export default function MangaReader({
         </div>
         <span className="muted" style={{ fontSize: 13 }}>
           {pages.length > 0 ? `Page ${page} of ${pages.length}` : '0 pages'}
-          {canSaveProgress
-            ? saving
-              ? ' · Saving progress…'
-              : ' · Progress synced'
-            : ''}
+          {canSaveProgress && progressState === 'saving' ? ' · Saving progress…' : ''}
+          {canSaveProgress && progressState === 'saved' ? ' · Progress synced' : ''}
+          {canSaveProgress && progressState === 'error' ? ' · Progress sync failed' : ''}
+          {canSaveProgress && preferencesState === 'saving' ? ' · Saving settings…' : ''}
+          {canSaveProgress && preferencesState === 'saved' ? ' · Settings synced' : ''}
+          {canSaveProgress && preferencesState === 'error' ? ' · Settings sync failed' : ''}
         </span>
         <div>
           {nextHref ? (

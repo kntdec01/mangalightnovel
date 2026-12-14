@@ -6,6 +6,15 @@ import { createClient } from '@/lib/supabase/server';
 import { createStorageAdminClient } from '@/lib/supabase/admin';
 
 const clean = (value: FormDataEntryValue | null) => String(value ?? '').trim();
+const maxMangaPages = 12;
+const maxMangaPageSize = 8 * 1024 * 1024;
+const maxMangaUploadSize = 48 * 1024 * 1024;
+const acceptedMangaImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const mangaImageExtensions: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
 const slugify = (value: string) =>
   value
     .toLowerCase()
@@ -121,71 +130,197 @@ export async function submitSeriesForReview(formData: FormData) {
   redirect('/creator?message=Series+submitted+for+moderation.');
 }
 
-export async function createMangaChapter(formData: FormData) {
-  const { supabase, user } = await requireApprovedCreator();
-  const seriesId = Number(formData.get('series_id'));
-  const chapterNumber = Number(formData.get('chapter_number'));
-  const title = clean(formData.get('title'));
-  const accessType = clean(formData.get('access_type')) === 'paid' ? 'paid' : 'free';
-  const files = formData.getAll('pages').filter((f): f is File => f instanceof File && f.size > 0);
+type MangaPageUploadPlan = {
+  pageNumber: number;
+  path: string;
+  token: string;
+  contentType: string;
+};
 
-  if (!Number.isSafeInteger(seriesId) || !Number.isFinite(chapterNumber) || chapterNumber < 0 || !files.length) {
-    redirect('/creator?error=Select+a+series,+chapter+number,+and+at+least+one+page+image.');
+type MangaUploadPageMetadata = {
+  name: string;
+  type: string;
+  size: number;
+};
+
+export async function prepareMangaChapterUpload(input: {
+  seriesId: number;
+  chapterNumber: number;
+  title: string;
+  accessType: 'free' | 'paid';
+  pages: MangaUploadPageMetadata[];
+}) {
+  const { supabase, user } = await requireApprovedCreator();
+  if (
+    !input ||
+    !Number.isSafeInteger(input.seriesId) ||
+    !Number.isFinite(input.chapterNumber) ||
+    input.chapterNumber < 0 ||
+    typeof input.title !== 'string' ||
+    input.title.length > 140 ||
+    !['free', 'paid'].includes(input.accessType) ||
+    !Array.isArray(input.pages) ||
+    input.pages.length < 1 ||
+    input.pages.length > maxMangaPages
+  ) {
+    return { ok: false as const, message: 'Select a series, chapter number, access tier, and 1–12 pages.' };
+  }
+  if (
+    input.pages.some((page) =>
+      !page ||
+      typeof page.name !== 'string' ||
+      !acceptedMangaImageTypes.has(page.type) ||
+      !Number.isSafeInteger(page.size) ||
+      page.size <= 0 ||
+      page.size > maxMangaPageSize
+    ) ||
+    input.pages.reduce((total, page) => total + page.size, 0) > maxMangaUploadSize
+  ) {
+    return { ok: false as const, message: 'Use JPG, PNG, or WebP pages up to 8 MB each and 48 MB total.' };
   }
 
   const adminStorage = createStorageAdminClient();
   if (!adminStorage) {
-    redirect('/creator?error=Storage+upload+requires+SUPABASE_SECRET_KEY+on+the+server.');
+    return { ok: false as const, message: 'Secure storage uploads are not configured on the server.' };
   }
 
   const { data: series } = await supabase
     .from('manga_series')
     .select('id')
-    .eq('id', seriesId)
+    .eq('id', input.seriesId)
     .eq('creator_id', user.id)
     .maybeSingle();
-  if (!series) redirect('/creator?error=Series+not+found.');
+  if (!series) return { ok: false as const, message: 'Series not found.' };
 
   const { data: chapter, error: chapterError } = await supabase
     .from('chapters')
     .insert({
-      series_id: seriesId,
-      chapter_number: chapterNumber,
-      title: title || null,
-      access_type: accessType,
+      series_id: input.seriesId,
+      chapter_number: input.chapterNumber,
+      title: input.title.trim() || null,
+      access_type: input.accessType,
       status: 'draft',
     })
     .select('id')
     .single();
-  if (chapterError || !chapter) {
-    redirect('/creator?error=' + encodeURIComponent(chapterError?.message ?? 'Could not create chapter.'));
-  }
+  if (chapterError || !chapter) return { ok: false as const, message: 'Could not create chapter.' };
 
-  for (let idx = 0; idx < files.length; idx++) {
-    const file = files[idx];
-    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
-    const path = `series-${seriesId}/chapter-${chapter.id}/${String(idx + 1).padStart(3, '0')}-${crypto.randomUUID().slice(0, 6)}.${ext}`;
-    const buffer = new Uint8Array(await file.arrayBuffer());
-    const { error: uploadErr } = await adminStorage.storage
+  const uploads: MangaPageUploadPlan[] = [];
+  for (let index = 0; index < input.pages.length; index++) {
+    const page = input.pages[index];
+    const extension = mangaImageExtensions[page.type];
+    const path = `series-${input.seriesId}/chapter-${chapter.id}/${String(index + 1).padStart(3, '0')}-${crypto.randomUUID().slice(0, 6)}.${extension}`;
+    const { data, error } = await adminStorage.storage
       .from('loxada-pages')
-      .upload(path, buffer, { contentType: file.type || 'image/png', upsert: false });
-    if (uploadErr) {
-      redirect('/creator?error=' + encodeURIComponent('Failed to upload page image: ' + uploadErr.message));
+      .createSignedUploadUrl(path, { upsert: false });
+    if (error || !data) {
+      return {
+        ok: false as const,
+        message: 'Could not prepare secure upload URLs. The new chapter is still a draft.',
+        chapterId: chapter.id,
+      };
     }
-    const { error: pageErr } = await supabase.from('chapter_pages').insert({
-      chapter_id: chapter.id,
-      page_number: idx + 1,
-      image_path: path,
-    });
-    if (pageErr) {
-      redirect('/creator?error=' + encodeURIComponent('Failed to save chapter page record.'));
-    }
+    uploads.push({ pageNumber: index + 1, path, token: data.token, contentType: page.type });
   }
 
-  await supabase.from('chapters').update({ status: 'pending' }).eq('id', chapter.id);
+  return { ok: true as const, chapterId: chapter.id, uploads };
+}
+
+export async function finalizeMangaChapterUpload(
+  chapterId: number,
+  uploads: Array<{ pageNumber: number; path: string }>,
+) {
+  const { supabase, user } = await requireApprovedCreator();
+  if (
+    !Number.isSafeInteger(chapterId) ||
+    chapterId <= 0 ||
+    !Array.isArray(uploads) ||
+    uploads.length < 1 ||
+    uploads.length > maxMangaPages ||
+    uploads.some((upload, index) =>
+      !upload ||
+      upload.pageNumber !== index + 1 ||
+      typeof upload.path !== 'string'
+    )
+  ) {
+    return { ok: false as const, message: 'Invalid chapter page upload.' };
+  }
+
+  const { data: chapter, error: chapterError } = await supabase
+    .from('chapters')
+    .select('id,series_id')
+    .eq('id', chapterId)
+    .eq('status', 'draft')
+    .maybeSingle();
+  if (chapterError || !chapter) return { ok: false as const, message: 'Draft chapter not found.' };
+
+  const { data: series, error: seriesError } = await supabase
+    .from('manga_series')
+    .select('id')
+    .eq('id', chapter.series_id)
+    .eq('creator_id', user.id)
+    .maybeSingle();
+  if (seriesError || !series) return { ok: false as const, message: 'You cannot update this chapter.' };
+
+  const adminStorage = createStorageAdminClient();
+  if (!adminStorage) {
+    return { ok: false as const, message: 'Secure storage uploads are not configured on the server.' };
+  }
+
+  const folder = `series-${chapter.series_id}/chapter-${chapter.id}`;
+  if (uploads.some((upload) => !upload.path.startsWith(`${folder}/`) || upload.path.includes('..'))) {
+    return { ok: false as const, message: 'Invalid chapter page path.' };
+  }
+  const { data: objects, error: listError } = await adminStorage.storage
+    .from('loxada-pages')
+    .list(folder, { limit: maxMangaPages });
+  if (listError) return { ok: false as const, message: 'Could not verify uploaded page images.' };
+  const storedPaths = new Set((objects ?? []).map((object) => `${folder}/${object.name}`));
+  if (uploads.some((upload) => !storedPaths.has(upload.path))) {
+    return { ok: false as const, message: 'Some page images are still missing. Retry the upload.' };
+  }
+
+  const { data: existingPages, error: existingPagesError } = await supabase
+    .from('chapter_pages')
+    .select('page_number,image_path')
+    .eq('chapter_id', chapter.id);
+  if (existingPagesError) return { ok: false as const, message: 'Could not check existing chapter pages.' };
+  const existingByNumber = new Map((existingPages ?? []).map((page) => [page.page_number, page.image_path]));
+  if (uploads.some((upload) =>
+    existingByNumber.has(upload.pageNumber) && existingByNumber.get(upload.pageNumber) !== upload.path
+  )) {
+    return { ok: false as const, message: 'A different page already exists at one of these page numbers.' };
+  }
+
+  const rowsToInsert = uploads
+    .filter((upload) => !existingByNumber.has(upload.pageNumber))
+    .map((upload) => ({
+      chapter_id: chapter.id,
+      page_number: upload.pageNumber,
+      image_path: upload.path,
+    }));
+  if (rowsToInsert.length) {
+    const { error: insertError } = await supabase
+      .from('chapter_pages')
+      .upsert(rowsToInsert, {
+        onConflict: 'chapter_id,page_number',
+        ignoreDuplicates: true,
+      });
+    if (insertError) return { ok: false as const, message: 'Could not save chapter page records.' };
+  }
+
+  const { error: updateError } = await supabase
+    .from('chapters')
+    .update({ status: 'pending' })
+    .eq('id', chapter.id)
+    .eq('status', 'draft')
+    .select('id')
+    .single();
+  if (updateError) return { ok: false as const, message: 'Pages were saved, but the chapter could not be submitted.' };
+
   revalidatePath('/creator');
   revalidatePath('/admin/series');
-  redirect('/creator?message=Manga+chapter+uploaded+and+submitted+for+review.');
+  return { ok: true as const, message: 'Manga chapter uploaded and submitted for review.' };
 }
 
 export async function createNovelChapter(formData: FormData) {

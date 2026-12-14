@@ -41,17 +41,43 @@ export async function saveNovelProgress(novelChapterId: number, seriesId: number
   return { ok: !error };
 }
 
-export async function saveReaderPreferences(fontSize: number, theme: 'paper' | 'sepia' | 'night') {
-  if (!Number.isInteger(fontSize) || fontSize < 14 || fontSize > 26) return { ok: false };
-  if (!['paper', 'sepia', 'night'].includes(theme)) return { ok: false };
+type ReaderPreferencePatch = {
+  reader_mode?: 'single' | 'long';
+  direction?: 'ltr' | 'rtl';
+  font_size?: number;
+  theme?: 'paper' | 'sepia' | 'night';
+};
+
+export async function saveReaderPreferences(preferences: ReaderPreferencePatch) {
+  if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) return { ok: false };
+
+  const update: ReaderPreferencePatch = {};
+  if (preferences.reader_mode !== undefined) {
+    if (!['single', 'long'].includes(preferences.reader_mode)) return { ok: false };
+    update.reader_mode = preferences.reader_mode;
+  }
+  if (preferences.direction !== undefined) {
+    if (!['ltr', 'rtl'].includes(preferences.direction)) return { ok: false };
+    update.direction = preferences.direction;
+  }
+  if (preferences.font_size !== undefined) {
+    if (!Number.isInteger(preferences.font_size) || preferences.font_size < 14 || preferences.font_size > 26) {
+      return { ok: false };
+    }
+    update.font_size = preferences.font_size;
+  }
+  if (preferences.theme !== undefined) {
+    if (!['paper', 'sepia', 'night'].includes(preferences.theme)) return { ok: false };
+    update.theme = preferences.theme;
+  }
+  if (Object.keys(update).length === 0) return { ok: false };
 
   const { supabase, user, role } = await getAuthContext();
   if (!user || role !== 'customer') return { ok: false };
 
   const { error } = await supabase.from('user_reader_preferences').upsert({
     user_id: user.id,
-    font_size: fontSize,
-    theme,
+    ...update,
     updated_at: new Date().toISOString(),
   }, { onConflict: 'user_id' });
 

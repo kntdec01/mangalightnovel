@@ -10,6 +10,8 @@ type FilePreviewFieldProps = {
   multiple?: boolean;
   required?: boolean;
   helper?: string;
+  onFilesChange?: (files: File[]) => void;
+  disabled?: boolean;
 };
 
 type PreviewItem = {
@@ -24,6 +26,8 @@ export function FilePreviewField({
   multiple = false,
   required = false,
   helper,
+  onFilesChange,
+  disabled = false,
 }: FilePreviewFieldProps) {
   const [previews, setPreviews] = useState<PreviewItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -38,6 +42,7 @@ export function FilePreviewField({
 
   function onChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
+    onFilesChange?.(files);
     setTotalCount(files.length);
     const next = files.slice(0, multiple ? 6 : 1).map((file) => ({
       name: file.name,
@@ -61,6 +66,7 @@ export function FilePreviewField({
           accept={accept}
           multiple={multiple}
           required={required}
+          disabled={disabled}
           onChange={onChange}
         />
       </label>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/roles';
+import { createStorageAdminClient } from '@/lib/supabase/admin';
 import NovelReader from './NovelReader';
 
 export const dynamic = 'force-dynamic';
@@ -15,13 +16,21 @@ export default async function NovelChapterPage({
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
 
   const { supabase, user, role } = await getAuthContext();
-  if (role === 'admin') redirect('/admin');
+  const admin = createStorageAdminClient();
+  const chapterClient = admin ?? supabase;
 
-  const { data: chapter } = await supabase
+  const { data: chapter, error: chapterError } = await chapterClient
     .from('novel_chapters')
-    .select('id,series_id,chapter_number,title,content,status,access_type')
+    .select('id,series_id,chapter_number,title,status,access_type')
     .eq('id', id)
     .maybeSingle();
+  if (chapterError) {
+    return (
+      <div className="alert" role="alert">
+        The chapter could not be loaded. Please try again later.
+      </div>
+    );
+  }
   if (!chapter) notFound();
 
   const { data: series } = await supabase
@@ -32,9 +41,8 @@ export default async function NovelChapterPage({
   if (!series) notFound();
 
   const isCreator = !!user && role === 'author' && user.id === series.creator_id;
-  if (role === 'author' && !isCreator) redirect('/creator');
   if (chapter.status !== 'published' || series.publication_status !== 'published') {
-    if (!isCreator) notFound();
+    if (!isCreator && role !== 'admin') notFound();
   }
 
   let hasPurchase = false;
@@ -48,7 +56,7 @@ export default async function NovelChapterPage({
     hasPurchase = !!entitlement;
   }
 
-  const canRead = chapter.access_type !== 'paid' || isCreator || hasPurchase;
+  const canRead = role === 'admin' || chapter.access_type !== 'paid' || isCreator || hasPurchase;
   if (!canRead) {
     return (
       <div className="empty-state">
@@ -69,7 +77,12 @@ export default async function NovelChapterPage({
     );
   }
 
-  const [{ data: chapters }, { data: prefs }] = await Promise.all([
+  const [{ data: chapterContent, error: contentError }, { data: chapters }, { data: prefs }] = await Promise.all([
+    chapterClient
+      .from('novel_chapters')
+      .select('content')
+      .eq('id', chapter.id)
+      .maybeSingle(),
     supabase
       .from('novel_chapters')
       .select('id,chapter_number,title')
@@ -79,11 +92,18 @@ export default async function NovelChapterPage({
     user && role === 'customer'
       ? supabase
           .from('user_reader_preferences')
-          .select('font_size,theme')
+          .select('font_size,theme,reader_mode,direction')
           .eq('user_id', user.id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
+  if (contentError || !chapterContent) {
+    return (
+      <div className="alert" role="alert">
+        The chapter content could not be loaded. Please try again later.
+      </div>
+    );
+  }
 
   const index = (chapters ?? []).findIndex((item) => item.id === chapter.id);
   const previous = index > 0 ? chapters?.[index - 1] : null;
@@ -105,7 +125,7 @@ export default async function NovelChapterPage({
       <NovelReader
         chapterId={chapter.id}
         seriesId={chapter.series_id}
-        content={chapter.content}
+        content={chapterContent.content}
         initialFontSize={prefs?.font_size ?? 18}
         initialTheme={(prefs?.theme as 'paper' | 'night' | 'sepia') ?? 'paper'}
         isAuthenticated={!!user && role === 'customer'}

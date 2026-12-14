@@ -51,7 +51,28 @@ Last updated: 2026-12-14
 - **What remains:** Phases 4–9.
 
 ## Phase 4 — Reader Content & Access Logic
-- **Status:** `not started`
+- **Status:** `done`
+- **Files changed:**
+  - `app/creator/actions.ts`
+  - `app/creator/page.tsx`
+  - `app/read/actions.ts`
+  - `app/read/manga/[chapterId]/MangaReader.tsx`
+  - `app/read/manga/[chapterId]/page.tsx`
+  - `app/read/novel/[chapterId]/NovelReader.tsx`
+  - `app/read/novel/[chapterId]/page.tsx`
+  - `assets/site.css`
+  - `components/creator/FilePreviewField.tsx`
+  - `components/creator/MangaChapterUploadForm.tsx`
+  - `scripts/seed-placeholder-manga-pages.mjs`
+  - `supabase/migrations/20261217000400_phase4_reader_access.sql`
+  - `supabase/tests/phase4_reader_access_verification.sql`
+  - `PROGRESS.md`
+- **Migrations applied:** `20261217000400_phase4_reader_access` (`phase4_reader_access`); applied to production and recorded in migration history after verification.
+- **Tests run & results:**
+  - Seeded 147 published manga chapters with 5–8 visibly labeled `DEMO` placeholder pages each (955 page records).
+  - Production verification: 147/147 chapters have 5–8 pages; 0 invalid page counts; 81 manga and 38 novel product-chapter links; no unmapped digital products or paid digital order items; 0 missing paid-order entitlements; paid-order entitlement trigger installed.
+  - `npm run build` passed. `node --check scripts/seed-placeholder-manga-pages.mjs` and `git diff --check` passed.
+- **What remains:** Phases 5–9.
 
 ## Phase 5 — Social & Notifications
 - **Status:** `not started`

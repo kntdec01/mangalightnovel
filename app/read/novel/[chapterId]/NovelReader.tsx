@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Minus, Plus } from 'lucide-react';
@@ -35,13 +35,23 @@ export default function NovelReader({
   const [fontSize, setFontSize] = useState(initialFontSize);
   const [theme, setTheme] = useState<'paper' | 'night' | 'sepia'>(initialTheme);
   const [scrollPct, setScrollPct] = useState(0);
-  const [saving, startSaving] = useTransition();
+  const [progressState, setProgressState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [preferencesState, setPreferencesState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    startSaving(() => {
-      void saveNovelProgress(chapterId, seriesId);
-    });
+    let active = true;
+    setProgressState('saving');
+    void saveNovelProgress(chapterId, seriesId)
+      .then((result) => {
+        if (active) setProgressState(result.ok ? 'saved' : 'error');
+      })
+      .catch(() => {
+        if (active) setProgressState('error');
+      });
+    return () => {
+      active = false;
+    };
   }, [chapterId, seriesId, isAuthenticated]);
 
   useEffect(() => {
@@ -58,19 +68,25 @@ export default function NovelReader({
   function updateFont(value: number) {
     const clamped = Math.max(14, Math.min(26, value));
     setFontSize(clamped);
-    if (isAuthenticated) {
-      startSaving(() => {
-        void saveReaderPreferences(clamped, theme);
-      });
-    }
+    void persistPreferences({ font_size: clamped });
   }
 
   function updateTheme(value: 'paper' | 'night' | 'sepia') {
     setTheme(value);
-    if (isAuthenticated) {
-      startSaving(() => {
-        void saveReaderPreferences(fontSize, value);
-      });
+    void persistPreferences({ theme: value });
+  }
+
+  async function persistPreferences(preferences: {
+    font_size?: number;
+    theme?: 'paper' | 'sepia' | 'night';
+  }) {
+    if (!isAuthenticated) return;
+    setPreferencesState('saving');
+    try {
+      const result = await saveReaderPreferences(preferences);
+      setPreferencesState(result.ok ? 'saved' : 'error');
+    } catch {
+      setPreferencesState('error');
     }
   }
 
@@ -156,11 +172,13 @@ export default function NovelReader({
         )}
 
         <span style={{ fontSize: 12.5, opacity: 0.75 }}>
-          {isAuthenticated
-            ? saving
-              ? 'Saving progress…'
-              : 'Progress & typography synced'
-            : 'Log in as a reader to sync progress'}
+          {!isAuthenticated && 'Log in as a reader to sync progress'}
+          {isAuthenticated && progressState === 'saving' && 'Saving progress…'}
+          {isAuthenticated && progressState === 'saved' && 'Progress synced'}
+          {isAuthenticated && progressState === 'error' && 'Progress could not be saved'}
+          {isAuthenticated && preferencesState === 'saving' && ' · Saving reader settings…'}
+          {isAuthenticated && preferencesState === 'saved' && ' · Reader settings synced'}
+          {isAuthenticated && preferencesState === 'error' && ' · Reader settings could not be saved'}
         </span>
 
         {nextHref ? (

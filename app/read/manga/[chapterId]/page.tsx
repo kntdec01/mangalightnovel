@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/roles';
 import { createStorageAdminClient } from '@/lib/supabase/admin';
 import MangaReader from './MangaReader';
@@ -18,7 +18,6 @@ export default async function MangaChapterPage({
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
 
   const { supabase, user, role } = await getAuthContext();
-  if (role === 'admin') redirect('/admin');
 
   const { data: chapter } = await supabase
     .from('chapters')
@@ -35,9 +34,8 @@ export default async function MangaChapterPage({
   if (!series) notFound();
 
   const isCreator = !!user && role === 'author' && user.id === series.creator_id;
-  if (role === 'author' && !isCreator) redirect('/creator');
   if (chapter.status !== 'published' || series.publication_status !== 'published') {
-    if (!isCreator) notFound();
+    if (!isCreator && role !== 'admin') notFound();
   }
 
   let hasPurchase = false;
@@ -50,7 +48,7 @@ export default async function MangaChapterPage({
       .maybeSingle();
     hasPurchase = !!entitlement;
   }
-  const canRead = chapter.access_type !== 'paid' || isCreator || hasPurchase;
+  const canRead = role === 'admin' || chapter.access_type !== 'paid' || isCreator || hasPurchase;
   if (!canRead) {
     return (
       <div className="empty-state">
@@ -73,7 +71,7 @@ export default async function MangaChapterPage({
 
   const admin = createStorageAdminClient();
   const pageClient = admin ?? supabase;
-  const [{ data: pageRows, error: pageError }, { data: siblingChapters }] = await Promise.all([
+  const [{ data: pageRows, error: pageError }, { data: siblingChapters }, { data: prefs }] = await Promise.all([
     pageClient
       .from('chapter_pages')
       .select('id,page_number,image_path')
@@ -85,19 +83,32 @@ export default async function MangaChapterPage({
       .eq('series_id', series.id)
       .eq('status', 'published')
       .order('chapter_number', { ascending: true }),
+    user && role === 'customer'
+      ? supabase
+          .from('user_reader_preferences')
+          .select('reader_mode,direction')
+          .eq('user_id', user.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   const pages: { id: number; page_number: number; image_url: string }[] = [];
+  let pageDeliveryUnavailable = false;
+  let pageSigningFailed = false;
   for (const row of pageRows ?? []) {
-    let imageUrl = row.image_path;
-    if (!/^https?:\/\//i.test(imageUrl)) {
-      const objectPath = imageUrl.replace(/^loxada-pages\//, '').replace(/^\//, '');
-      const signer = admin ?? supabase;
-      const { data: signed, error } = await signer.storage
-        .from('loxada-pages')
-        .createSignedUrl(objectPath, 3600);
-      imageUrl = !error && signed?.signedUrl ? signed.signedUrl : '';
+    const objectPath = row.image_path.replace(/^loxada-pages\//, '').replace(/^\//, '');
+    if (!admin) {
+      pageDeliveryUnavailable = true;
+      continue;
     }
+    const { data: signed, error } = await admin.storage
+      .from('loxada-pages')
+      .createSignedUrl(objectPath, 3600);
+    if (error || !signed?.signedUrl) {
+      pageSigningFailed = true;
+      continue;
+    }
+    const imageUrl = signed.signedUrl;
     if (imageUrl) pages.push({ id: row.id, page_number: row.page_number, image_url: imageUrl });
   }
 
@@ -123,9 +134,13 @@ export default async function MangaChapterPage({
         </h1>
       </div>
 
-      {pageError && (
+      {(pageError || pageDeliveryUnavailable || pageSigningFailed) && (
         <div className="alert">
-          The chapter page list could not be loaded. Check page records and storage permissions.
+          {pageDeliveryUnavailable
+            ? 'Secure chapter page delivery is not configured on the server.'
+            : pageSigningFailed
+              ? 'Some chapter pages could not be securely prepared for reading. Please try again later.'
+              : 'The chapter page list could not be loaded. Check page records and storage permissions.'}
         </div>
       )}
 
@@ -134,6 +149,8 @@ export default async function MangaChapterPage({
         chapterId={chapter.id}
         seriesId={chapter.series_id}
         initialPage={initialPage}
+        initialMode={prefs?.reader_mode === 'single' ? 'single' : 'strip'}
+        initialDirection={prefs?.direction === 'rtl' ? 'rtl' : 'ltr'}
         backHref={`/series/${series.slug}`}
         canSaveProgress={!!user && role === 'customer'}
         chapters={siblingChapters ?? []}

@@ -1640,6 +1640,18 @@ textarea::placeholder {
   cursor: e-resize;
 }
 
+.manga-stage-single.is-rtl .manga-tap-prev {
+  right: 0;
+  left: auto;
+  cursor: e-resize;
+}
+
+.manga-stage-single.is-rtl .manga-tap-next {
+  right: auto;
+  left: 0;
+  cursor: w-resize;
+}
+
 .manga-strip {
   display: flex;
   flex-direction: column;
