@@ -162,6 +162,6 @@ export async function deleteProduct(form:FormData){
  const {sb}=await requireAdmin();const id=Number(form.get('id'));
  if(!Number.isSafeInteger(id)||id<1||form.get('confirm')!=='yes')redirect('/admin/products?error=1');
  const {data,error}=await sb.rpc('admin_remove_product',{p_id:id});
- if(error)redirect('/admin/products?error=1');
- revalidatePath('/admin/products');revalidatePath('/shop');revalidatePath('/admin/pos');redirect('/admin/products?message='+encodeURIComponent(data==='deleted'?'Product deleted.':'Product archived to preserve records.'));
+ if(error)redirect('/admin/products?error='+encodeURIComponent(error.message));
+ revalidatePath('/admin/products');revalidatePath('/shop');revalidatePath('/admin/pos');redirect('/admin/products?message='+encodeURIComponent(data==='deleted'?'Product deleted.':'Product archived. Delete again to permanently remove it.'));
 }
