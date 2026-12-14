@@ -398,7 +398,7 @@ export async function replaceMangaPage(form:FormData){
  const {data:ch}=await supabase.from('chapters').select('id,status').eq('id',cid).eq('series_id',sid).single();
  if(!s||!ch)redirect('/creator?error=Not+authorized');
  const file=form.get('image');const storage=createStorageAdminClient();
- if(!(file instanceof File)||!file.size||file.size>1024*1024||!mangaImageExtensions[file.type]||!storage)redirect('/creator?error=Invalid+image');
+ if(!(file instanceof File)||!file.size||file.size>maxMangaPageSize||!mangaImageExtensions[file.type]||!storage)redirect('/creator?error=Invalid+image');
  const key='series-'+sid+'/chapter-'+cid+'/'+crypto.randomUUID()+'.'+mangaImageExtensions[file.type];
  const {error:upload}=await storage.storage.from('loxada-pages').upload(key,new Uint8Array(await file.arrayBuffer()),{contentType:file.type});
  if(upload)redirect('/creator?error=Upload+failed');
