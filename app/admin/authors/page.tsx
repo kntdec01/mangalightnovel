@@ -51,7 +51,7 @@ export default async function AuthorApplications({
 
       {params.error && (
         <p className="alert" role="alert">
-          The application could not be reviewed. Refresh and try again.
+          {params.error}
         </p>
       )}
       {params.message && (
@@ -133,7 +133,7 @@ export default async function AuthorApplications({
               )}
 
               {application.status === 'pending' && (
-                <form action={reviewAuthorApplication} className="auth-form" style={{ marginTop: 12 }}>
+                <form action={reviewAuthorApplication.bind(null, 'approved')} className="auth-form" style={{ marginTop: 12 }}>
                   <input type="hidden" name="id" value={application.id} />
                   <label>
                     Editorial feedback (optional)
@@ -145,10 +145,10 @@ export default async function AuthorApplications({
                     />
                   </label>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                    <button className="btn btn-sm" type="submit" name="decision" value="approved">
+                    <button className="btn btn-sm" type="submit" formAction={reviewAuthorApplication.bind(null, 'approved')}>
                       Approve creator access
                     </button>
-                    <button className="btn btn-sm btn-ghost" type="submit" name="decision" value="rejected">
+                    <button className="btn btn-sm btn-ghost" type="submit" formAction={reviewAuthorApplication.bind(null, 'rejected')}>
                       Request changes / reject
                     </button>
                   </div>
