@@ -7,7 +7,7 @@ import { reviewChapterAction, reviewSeriesAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
-const STATUS_TABS = ['all', 'pending', 'published', 'draft', 'rejected'] as const;
+const STATUS_TABS = ['all', 'pending', 'published', 'draft', 'rejected', 'approved', 'unpublished'] as const;
 
 export default async function AdminSeriesPage({
   searchParams,
@@ -62,6 +62,8 @@ export default async function AdminSeriesPage({
     published: 0,
     draft: 0,
     rejected: 0,
+    approved: 0,
+    unpublished: 0,
   };
   for (const row of statusRows ?? []) {
     if (row.publication_status && row.publication_status in counts) {
@@ -169,7 +171,7 @@ export default async function AdminSeriesPage({
                   <BookCover title={series.title} coverUrl={coverUrl} kicker={kindLabel} size="sm" />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 4 }}>
-                      <strong style={{ fontSize: 15 }}>{series.title}</strong>
+                      <Link href={`/admin/series/${series.id}`}><strong style={{ fontSize: 15 }}>{series.title}</strong></Link>
                       <span className={`pill pill-${series.publication_status}`}>{series.publication_status}</span>
                       <span className="pill">{kindLabel}</span>
                       {series.genre && <span className="muted" style={{ fontSize: 12.5 }}>{series.genre}</span>}
@@ -247,7 +249,7 @@ export default async function AdminSeriesPage({
                   return (
                     <tr key={`${ch.kind}-${ch.id}`}>
                       <td>
-                        <strong>{label}</strong>
+                        <Link href={`/admin/series/${ch.series_id}?chapter=${ch.id}`}><strong>{label}</strong></Link>
                         <br />
                         <span className="muted">
                           Ch. {ch.chapter_number}
