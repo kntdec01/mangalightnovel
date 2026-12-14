@@ -103,16 +103,20 @@ export default async function Checkout({
               <label className="pay-choice">
                 <input type="radio" name="method" value="GCash" defaultChecked />
                 <span>
-                  GCash
-                  <small>Order is placed with pending payment confirmation by our team.</small>
+                  GCash (demo)
+                  <small>Demo payment only. No money is collected; staff confirmation is required.</small>
                 </span>
               </label>
               <label className="pay-choice">
                 <input type="radio" name="method" value="Maya" />
                 <span>
-                  Maya
-                  <small>Order is placed with pending payment confirmation by our team.</small>
+                  Maya (demo)
+                  <small>Demo payment only. No money is collected; staff confirmation is required.</small>
                 </span>
+              </label>
+              <label className="pay-choice">
+                <input type="radio" name="method" value="Card" />
+                <span>Card (demo)<small>No real card details or charges. Pending staff confirmation.</small></span>
               </label>
               {physicalCart && (
                 <label className="pay-choice">
