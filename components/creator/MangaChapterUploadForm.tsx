@@ -24,6 +24,7 @@ export default function MangaChapterUploadForm({
   const [files, setFiles] = useState<File[]>([]);
   const [plan, setPlan] = useState<UploadPlan | null>(null);
   const [uploadedPages, setUploadedPages] = useState<number[]>([]);
+  const [publish,setPublish]=useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
 
@@ -66,7 +67,7 @@ export default function MangaChapterUploadForm({
 
       const result = await finalizeMangaChapterUpload(
         currentPlan.chapterId,
-        currentPlan.uploads.map(({ pageNumber, path }) => ({ pageNumber, path })),
+        currentPlan.uploads.map(({ pageNumber, path }) => ({ pageNumber, path })), publish,
       );
       if (!result.ok) {
         setError(result.message);
@@ -132,7 +133,7 @@ export default function MangaChapterUploadForm({
       className="auth-form"
       onSubmit={onSubmit}
       onChange={(event) => {
-        if (plan && event.target instanceof HTMLInputElement && event.target.name !== 'pages') {
+        if (plan && event.target instanceof HTMLInputElement && ['chapter_number', 'title'].includes(event.target.name)) {
           resetPlan();
         }
         if (plan && event.target instanceof HTMLSelectElement) resetPlan();
@@ -184,7 +185,7 @@ export default function MangaChapterUploadForm({
           setFiles(selected);
           if (plan) resetPlan();
         }}
-        helper="Select up to 12 JPG, PNG, or WebP files in reading order (8 MB each, 48 MB total)."
+        helper="Select up to 100 JPG, PNG, or WebP files in reading order (8 MB each, 400 MB total)."
       />
       {plan && (
         <p className="muted" role="status">
@@ -196,6 +197,7 @@ export default function MangaChapterUploadForm({
           {error}
         </p>
       )}
+      <label><input type="checkbox" checked={publish} onChange={e=>setPublish(e.target.checked)} disabled={working}/> Publish chapter after upload</label>
       <div>
         <button className="btn" type="submit" disabled={working}>
           {working
