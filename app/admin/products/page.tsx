@@ -40,7 +40,7 @@ export default async function Products({
 
       {params.error && (
         <p className="alert" role="alert">
-          Unable to save product. Check all fields and try again.
+          {params.error==='1'?'Unable to save product. Check all fields and try again.':params.error}
         </p>
       )}
       {params.message && (
@@ -185,7 +185,7 @@ export default async function Products({
                       <span className="pill">{p.format}</span>
                     </td>
                     <td>
-                      {p.price}</td><td>{p.digital_price}</td><td>{p.stock}</td><td>{p.status}</td><td><Link className="btn btn-sm" href={`/admin/products/${p.id}/edit`}>Edit</Link><details><summary>Delete</summary><form action={deleteProduct}><input type="hidden" name="id" value={p.id}/><p>Products with related records will be archived.</p><label><input type="checkbox" name="confirm" value="yes" required/> Confirm removal</label><button className="btn btn-sm" type="submit">Confirm delete</button></form></details></td>
+                      {p.price}</td><td>{p.digital_price}</td><td>{p.stock}</td><td>{p.status}</td><td><Link className="btn btn-sm" href={`/admin/products/${p.id}/edit`}>Edit</Link><details><summary>{p.status==='archived'?'Delete permanently':'Delete'}</summary><form action={deleteProduct}><input type="hidden" name="id" value={p.id}/><p>{p.status==='archived'?'Permanently remove this product. Completed sales records are retained.':'This first deletion archives the product.'}</p><label><input type="checkbox" name="confirm" value="yes" required/> Confirm removal</label><button className="btn btn-sm" type="submit">{p.status==='archived'?'Delete permanently':'Archive product'}</button></form></details></td>
                   </tr>
                 );
               })}
