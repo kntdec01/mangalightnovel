@@ -48,6 +48,7 @@ export default async function LoginPage({
           Create an account
         </Link>
       </p>
+    <p style={{textAlign:"center",marginTop:12}}><Link className="section-link" href="/signup/creator">Create Creator Account</Link></p>
     </AuthPanel>
   );
 }
