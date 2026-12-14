@@ -133,7 +133,7 @@ export default function MangaChapterUploadForm({
       className="auth-form"
       onSubmit={onSubmit}
       onChange={(event) => {
-        if (plan && event.target instanceof HTMLInputElement && event.target.name !== 'pages') {
+        if (plan && event.target instanceof HTMLInputElement && ['chapter_number', 'title'].includes(event.target.name)) {
           resetPlan();
         }
         if (plan && event.target instanceof HTMLSelectElement) resetPlan();
