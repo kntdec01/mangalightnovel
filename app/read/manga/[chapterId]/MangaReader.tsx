@@ -47,6 +47,9 @@ export default function MangaReader({
   const [mode, setMode] = useState<'single' | 'strip'>(initialMode);
   const [direction, setDirection] = useState<'ltr' | 'rtl'>(initialDirection);
   const [fitWidth, setFitWidth] = useState(false);
+  const [imagesFailed, setImagesFailed] = useState(false);
+
+  useEffect(() => setImagesFailed(false), [pages]);
   const [progressState, setProgressState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [preferencesState, setPreferencesState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const current = pages.find((item) => item.page_number === page) ?? pages[0];
@@ -234,13 +237,21 @@ export default function MangaReader({
         </p>
       )}
 
+      {imagesFailed && (
+        <div className="alert" role="alert">
+          Some images could not load or their secure links expired.{' '}
+          <button type="button" className="reader-btn" onClick={() => router.refresh()}>Retry chapter images</button>
+        </div>
+      )}
+
       {!pages.length ? (
         <div
           className="empty-state"
           style={{ background: '#1e1a17', borderColor: '#3a332d', color: '#c4b8ac' }}
         >
           <h2 style={{ color: '#fffdf9' }}>No readable pages yet</h2>
-          <p>The creator has not uploaded pages for this chapter yet.</p>
+          <p>The creator has not uploaded pages for this chapter yet, or the secure images could not be loaded.</p>
+          <button type="button" className="reader-btn" onClick={() => router.refresh()}>Retry loading chapter</button>
         </div>
       ) : mode === 'strip' ? (
         <div className="manga-strip">
@@ -251,6 +262,7 @@ export default function MangaReader({
               src={item.image_url}
               alt={`Manga page ${item.page_number}`}
               loading="lazy"
+              onError={() => setImagesFailed(true)}
             />
           ))}
         </div>
@@ -264,7 +276,7 @@ export default function MangaReader({
             disabled={currentIndex <= 0}
           />
           {current && (
-            <img src={current.image_url} alt={`Manga page ${current.page_number}`} />
+            <img src={current.image_url} alt={`Manga page ${current.page_number}`} onError={() => setImagesFailed(true)} />
           )}
           <button
             type="button"
