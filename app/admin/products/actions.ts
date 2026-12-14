@@ -136,3 +136,32 @@ export async function updateProduct(form: FormData) {
   revalidatePath('/');
   redirect('/admin/products?message=' + encodeURIComponent('Product saved.'));
 }
+
+export async function editProduct(form: FormData) {
+ const {sb}=await requireAdmin();
+ const id=Number(form.get('id'));
+ const title=String(form.get('title')||'').trim(), format=String(form.get('format')), status=String(form.get('status'));
+ const price=Number(form.get('price')), digital_price=Number(form.get('digital_price')), acquisition_cost=Number(form.get('acquisition_cost')), stock=Number(form.get('stock'));
+ if(!Number.isSafeInteger(id)||id<1||title.length<2||title.length>160||!['Manga','Light Novel','Merchandise'].includes(format)||!['active','draft','archived'].includes(status)||[price,digital_price,acquisition_cost,stock].some(n=>!Number.isFinite(n)||n<0||n>1000000)||!Number.isInteger(stock))redirect('/admin/products?error=1');
+ const {data:old}=await sb.from('products').select('stock,cover_path').eq('id',id).single();
+ if(!old)redirect('/admin/products?error=1');
+ let cover_path=old.cover_path;
+ const file=form.get('cover');
+ if(file instanceof File&&file.size){
+ const storage=createStorageAdminClient();const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'} as Record<string,string>)[file.type];
+ if(!storage||!ext||file.size>1024*1024)redirect('/admin/products?error=1');
+ const key='products/'+crypto.randomUUID()+'.'+ext;
+ const {error}=await storage.storage.from('loxada-covers').upload(key,new Uint8Array(await file.arrayBuffer()),{contentType:file.type});
+ if(error)redirect('/admin/products?error=1');cover_path=key;
+ }
+ const {error}=await sb.rpc('admin_edit_product',{p_id:id,p_expected_stock:Number(form.get('expected_stock')),p_fields:{title,format,status,price,digital_price,acquisition_cost,stock,cover_path,genre:String(form.get('genre')||'').slice(0,100),author:String(form.get('author')||'').slice(0,160),publisher:String(form.get('publisher')||'').slice(0,160),synopsis:String(form.get('synopsis')||'').slice(0,5000)}});
+ if(error)redirect('/admin/products?error=1');
+ revalidatePath('/admin/products');revalidatePath('/shop');revalidatePath('/admin/pos');redirect('/admin/products?message=Product+updated');
+}
+export async function deleteProduct(form:FormData){
+ const {sb}=await requireAdmin();const id=Number(form.get('id'));
+ if(!Number.isSafeInteger(id)||id<1||form.get('confirm')!=='yes')redirect('/admin/products?error=1');
+ const {data,error}=await sb.rpc('admin_remove_product',{p_id:id});
+ if(error)redirect('/admin/products?error=1');
+ revalidatePath('/admin/products');revalidatePath('/shop');revalidatePath('/admin/pos');redirect('/admin/products?message='+encodeURIComponent(data==='deleted'?'Product deleted.':'Product archived to preserve records.'));
+}
