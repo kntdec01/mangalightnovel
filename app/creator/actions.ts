@@ -381,3 +381,29 @@ export async function editMangaChapter(form:FormData){
  const {error}=await supabase.from('chapters').update({title:clean(form.get('title')).slice(0,140),chapter_number:n}).eq('id',id).eq('series_id',sid).select('id').single();
  if(error)redirect('/creator?error=Chapter+update+failed');revalidatePath('/creator');redirect('/creator/manage/'+sid);
 }
+
+export async function hideManga(form:FormData){
+ const {supabase,user}=await requireApprovedCreator();const id=Number(form.get('id'));
+ if(form.get('confirm')!=='yes'||!Number.isSafeInteger(id))redirect('/creator?error=Confirm+first');
+ const {error}=await supabase.from('manga_series').update({publication_status:'draft'}).eq('id',id).eq('creator_id',user.id).eq('series_type','manga').eq('publication_status','published').select('id').single();
+ if(error)redirect('/creator?error=Could+not+hide+manga');revalidatePath('/manga');redirect('/creator?message=Manga+returned+to+draft');
+}
+export async function replaceMangaPage(form:FormData){
+ const {supabase,user}=await requireApprovedCreator();const sid=Number(form.get('series_id')),cid=Number(form.get('chapter_id')),pid=Number(form.get('page_id'));
+ const {data:s}=await supabase.from('manga_series').select('id').eq('id',sid).eq('creator_id',user.id).eq('series_type','manga').single();
+ const {data:ch}=await supabase.from('chapters').select('id,status').eq('id',cid).eq('series_id',sid).single();
+ if(!s||!ch)redirect('/creator?error=Not+authorized');
+ const file=form.get('image');const storage=createStorageAdminClient();
+ if(!(file instanceof File)||!file.size||file.size>1024*1024||!mangaImageExtensions[file.type]||!storage)redirect('/creator?error=Invalid+image');
+ const key='series-'+sid+'/chapter-'+cid+'/'+crypto.randomUUID()+'.'+mangaImageExtensions[file.type];
+ const {error:upload}=await storage.storage.from('loxada-pages').upload(key,new Uint8Array(await file.arrayBuffer()),{contentType:file.type});
+ if(upload)redirect('/creator?error=Upload+failed');
+ const {error}=await supabase.rpc('author_replace_page',{p_series:sid,p_chapter:cid,p_page:pid,p_path:key});
+ if(error){await storage.storage.from('loxada-pages').remove([key]);redirect('/creator?error=Page+replacement+failed');}
+ revalidatePath('/read/manga/'+cid);redirect('/creator/manage/'+sid);
+}
+export async function reorderMangaPage(form:FormData){
+ const {supabase}=await requireApprovedCreator();const sid=Number(form.get('series_id'));
+ const {error}=await supabase.rpc('author_swap_pages',{p_series:sid,p_chapter:Number(form.get('chapter_id')),p_page:Number(form.get('page_id')),p_direction:form.get('direction')==='up'?-1:1});
+ if(error)redirect('/creator?error=Page+reorder+failed');redirect('/creator/manage/'+sid);
+}
