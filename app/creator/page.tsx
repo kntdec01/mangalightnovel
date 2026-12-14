@@ -47,9 +47,10 @@ export default async function CreatorPage({
         <PenTool className="ico-lg" style={{ margin: '0 auto 10px', opacity: 0.7 }} />
         <h1>Loxada Creator Studio</h1>
         <p>Log in with your reader account to apply as an author or publish original series and chapters.</p>
-        <Link className="btn" href="/login">
+        <Link className="btn" href="/login?next=/creator">
           Log in to continue
         </Link>
+        <Link className="btn btn-ghost" href="/signup/creator">Create Creator Account</Link>
       </section>
     );
   }
