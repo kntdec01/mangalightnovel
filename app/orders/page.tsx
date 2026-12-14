@@ -79,6 +79,7 @@ export default async function Orders({
             </div>
 
             <div className="order-body">
+{order.payment_status === "paid" && <Link className="btn btn-sm" href={`/orders/receipt/${order.id}`}>View purchase receipt</Link>}
               {order.recipient && (
                 <p className="muted" style={{ fontSize: 13, margin: 0 }}>
                   Deliver to <strong>{order.recipient}</strong> · {order.shipping_address}
