@@ -95,7 +95,10 @@ export async function requestPasswordReset(formData: FormData) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${siteUrl}/auth/confirm?next=/update-password`,
   });
-  if (error) redirect('/forgot-password?error=' + encodeURIComponent('Unable to send a reset link right now. Please try again later.'));
+  if (error) {
+    console.error('Password recovery failed', { code: error.code, status: error.status });
+    redirect('/forgot-password?error=' + encodeURIComponent('Unable to send a reset link right now. Please try again later.'));
+  }
   redirect('/forgot-password?message=' + encodeURIComponent('If an account exists, a password reset link has been sent. Check your inbox and spam folder.'));
 }
 
