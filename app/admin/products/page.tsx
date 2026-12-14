@@ -175,7 +175,7 @@ export default async function Products({
                 return (
                   <tr key={p.id}>
                     <td>
-                      <strong>{p.title}</strong>
+                      <Link href={`/admin/products/${p.id}`}><strong>{p.title}</strong></Link>
                       <div className="muted" style={{ fontSize: 11.5 }}>
                         {p.sku || `#${p.id}`}
                       </div>
