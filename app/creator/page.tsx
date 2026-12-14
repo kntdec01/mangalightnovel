@@ -351,6 +351,7 @@ export default async function CreatorPage({
                               </button>
                             </form>
                           )}
+                          {s.series_type === "manga" && <Link className="btn btn-sm" href={`/creator/manage/${s.id}`}>Manage manga</Link>}
                           <Link className="btn btn-sm btn-ghost" href={`/creator?tab=upload&series=${s.id}`}>
                             <UploadCloud className="ico-sm" /> Add chapter
                           </Link>
