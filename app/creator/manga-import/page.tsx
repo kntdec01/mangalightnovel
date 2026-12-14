@@ -1,0 +1,1 @@
+import {redirect} from 'next/navigation';import {getAuthContext} from '@/lib/auth/roles';import Importer from '../../admin/manga-import/page';export default async function CreatorImport(){const {user,profile,role}=await getAuthContext();if(!user)redirect('/login');if(role!=='author'||profile?.status!=='active')redirect('/creator');return <Importer/>;}
