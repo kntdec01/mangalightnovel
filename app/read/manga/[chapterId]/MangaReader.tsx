@@ -42,7 +42,7 @@ export default function MangaReader({
   nextHref?: string | null;
 }) {
   const router = useRouter();
-  const start = Math.max(1, Math.min(initialPage, pages.length || 1));
+  const start = pages.find((item) => item.page_number === initialPage)?.page_number ?? pages[0]?.page_number ?? 1;
   const [page, setPage] = useState(start);
   const [mode, setMode] = useState<'single' | 'strip'>(initialMode);
   const [direction, setDirection] = useState<'ltr' | 'rtl'>(initialDirection);
@@ -50,6 +50,20 @@ export default function MangaReader({
   const [progressState, setProgressState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [preferencesState, setPreferencesState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const current = pages.find((item) => item.page_number === page) ?? pages[0];
+  const currentIndex = Math.max(0, pages.findIndex((item) => item.page_number === page));
+
+  useEffect(() => {
+    if (mode !== 'strip' || !pages.length) return;
+    const images = document.querySelectorAll<HTMLImageElement>('.manga-strip img[data-page-number]');
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting)
+        .sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top);
+      const value = Number((visible[0]?.target as HTMLImageElement | undefined)?.dataset.pageNumber);
+      if (visible.length && Number.isSafeInteger(value)) setPage(value);
+    }, { rootMargin: '-12% 0px -60% 0px', threshold: 0 });
+    images.forEach((image) => observer.observe(image));
+    return () => observer.disconnect();
+  }, [mode, pages]);
 
   useEffect(() => {
     if (!pages.length || !canSaveProgress) return;
@@ -82,7 +96,12 @@ export default function MangaReader({
   }
 
   function move(next: number) {
-    setPage(Math.max(1, Math.min(pages.length, next)));
+    if (!pages.length) return;
+    const exact = pages.find((item) => item.page_number === next);
+    const nextIndex = exact
+      ? pages.indexOf(exact)
+      : Math.max(0, Math.min(pages.length - 1, currentIndex + (next > page ? 1 : -1)));
+    setPage(pages[nextIndex].page_number);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -98,12 +117,12 @@ export default function MangaReader({
       }
       const previousKey = direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
       const nextKey = direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
-      if (event.key === previousKey) setPage((p) => Math.max(1, p - 1));
-      if (event.key === nextKey) setPage((p) => Math.min(pages.length, p + 1));
+      if (event.key === previousKey) setPage((p) => pages[Math.max(0, pages.findIndex((item) => item.page_number === p) - 1)]?.page_number ?? p);
+      if (event.key === nextKey) setPage((p) => pages[Math.min(pages.length - 1, pages.findIndex((item) => item.page_number === p) + 1)]?.page_number ?? p);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [direction, mode, pages.length]);
+  }, [direction, mode, pages]);
 
   return (
     <section className="reader-studio-manga">
@@ -180,7 +199,7 @@ export default function MangaReader({
               type="button"
               className="reader-btn"
               onClick={() => move(page - 1)}
-              disabled={page <= 1}
+              disabled={currentIndex <= 0}
               aria-label="Previous page"
             >
               {direction === 'rtl' ? <ArrowRight className="ico-sm" /> : <ArrowLeft className="ico-sm" />}
@@ -200,7 +219,7 @@ export default function MangaReader({
               type="button"
               className="reader-btn"
               onClick={() => move(page + 1)}
-              disabled={page >= pages.length}
+              disabled={currentIndex >= pages.length - 1}
               aria-label="Next page"
             >
               {direction === 'rtl' ? <ArrowLeft className="ico-sm" /> : <ArrowRight className="ico-sm" />}
@@ -228,6 +247,7 @@ export default function MangaReader({
           {pages.map((item) => (
             <img
               key={item.id}
+              data-page-number={item.page_number}
               src={item.image_url}
               alt={`Manga page ${item.page_number}`}
               loading="lazy"
@@ -241,7 +261,7 @@ export default function MangaReader({
             className="manga-tap-prev"
             aria-label="Previous page"
             onClick={() => move(page - 1)}
-            disabled={page <= 1}
+            disabled={currentIndex <= 0}
           />
           {current && (
             <img src={current.image_url} alt={`Manga page ${current.page_number}`} />
@@ -251,7 +271,7 @@ export default function MangaReader({
             className="manga-tap-next"
             aria-label="Next page"
             onClick={() => move(page + 1)}
-            disabled={page >= pages.length}
+            disabled={currentIndex >= pages.length - 1}
           />
         </div>
       )}
@@ -272,7 +292,7 @@ export default function MangaReader({
           )}
         </div>
         <span className="muted" style={{ fontSize: 13 }}>
-          {pages.length > 0 ? `Page ${page} of ${pages.length}` : '0 pages'}
+          {pages.length > 0 ? `Page ${currentIndex + 1} of ${pages.length}` : '0 pages'}
           {canSaveProgress && progressState === 'saving' ? ' · Saving progress…' : ''}
           {canSaveProgress && progressState === 'saved' ? ' · Progress synced' : ''}
           {canSaveProgress && progressState === 'error' ? ' · Progress sync failed' : ''}
@@ -285,7 +305,7 @@ export default function MangaReader({
             <Link className="reader-btn is-active" href={nextHref}>
               Next chapter <ArrowRight className="ico-sm" />
             </Link>
-          ) : mode === 'single' && page < pages.length ? (
+          ) : mode === 'single' && currentIndex < pages.length - 1 ? (
             <button type="button" className="reader-btn is-active" onClick={() => move(page + 1)}>
               Next page <ArrowRight className="ico-sm" />
             </button>
