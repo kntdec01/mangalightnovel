@@ -3,6 +3,7 @@ import { ShoppingBag } from 'lucide-react';
 import { enforceReaderRole } from '@/lib/auth/roles';
 import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 import BookCover from '@/components/ui/BookCover';
+import {saveWishlist} from '../wishlist/actions';
 import { addCart } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,7 @@ export default async function Shop({
     <>
       <div className="page-head">
         <p className="eyebrow">LOXADA STORE</p>
-        <h1>Bookstore</h1>
+        <h1>Bookstore</h1><Link className="btn btn-sm" href="/wishlist">My wishlist</Link>
         <p>Collect print volumes, digital editions, and official merchandise.</p>
       </div>
 
@@ -175,7 +176,7 @@ export default async function Shop({
                   <button className="btn btn-sm" type="submit" disabled={outOfStock}>
                     <ShoppingBag className="ico-sm" /> Add to cart
                   </button>
-                </form>
+                </form><form action={saveWishlist}><input type="hidden" name="id" value={p.id}/><button className="btn btn-sm btn-ghost">♡ Save to wishlist</button></form>
               </article>
             );
           })}
