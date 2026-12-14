@@ -14,9 +14,12 @@ import {
 const ITEMS = [
   { href: '/admin', label: 'Overview', icon: LayoutDashboard },
   { href: '/admin/products', label: 'Products', icon: Package },
+  { href: '/admin/pos', label: 'Point of sale', icon: ShoppingBag },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingBag },
+  { href: '/admin/manga-import', label: 'Manga import', icon: BookCheck },
   { href: '/admin/series', label: 'Series & chapters', icon: BookCheck },
   { href: '/admin/authors', label: 'Creator applications', icon: Users },
+  { href: '/admin/sales-channels', label: 'Sales channels', icon: BarChart3 },
   { href: '/admin/analytics', label: 'BI & Analytics', icon: BarChart3 },
 ];
 
