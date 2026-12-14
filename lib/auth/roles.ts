@@ -16,7 +16,7 @@ export async function getAuthContext() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { supabase, user: null, profile: null, role: null as AppRole | null };
+    return { supabase, user: null, profile: null, role: null as AppRole | null, suspended: false };
   }
 
   const { data: profile } = await supabase
@@ -25,13 +25,16 @@ export async function getAuthContext() {
     .eq('id', user.id)
     .maybeSingle();
 
+  if (!profile || profile.status !== 'active') {
+    return { supabase, user, profile, role: null as AppRole | null, suspended: true };
+  }
+
   const role: AppRole =
-    profile?.status === 'active' &&
-    (profile.role === 'admin' || profile.role === 'author' || profile.role === 'customer')
+    profile.role === 'admin' || profile.role === 'author' || profile.role === 'customer'
       ? profile.role
       : 'customer';
 
-  return { supabase, user, profile, role };
+  return { supabase, user, profile, role, suspended: false };
 }
 
 export async function enforceReaderRole(options?: { requireAuth?: boolean; loginMessage?: string }) {
@@ -44,6 +47,10 @@ export async function enforceReaderRole(options?: { requireAuth?: boolean; login
       redirect(`/login${msg}`);
     }
     return ctx;
+  }
+
+  if (ctx.suspended) {
+    redirect('/login?error=' + encodeURIComponent('Your account is suspended or inactive.'));
   }
 
   if (ctx.role !== 'customer') {
