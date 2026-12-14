@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
-import { createProduct, updateProduct } from './actions';
+import { createProduct, deleteProduct } from './actions';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +40,7 @@ export default async function Products({
 
       {params.error && (
         <p className="alert" role="alert">
-          Unable to save product. Check all fields and try again.
+          {params.error==='1'?'Unable to save product. Check all fields and try again.':params.error}
         </p>
       )}
       {params.message && (
@@ -167,12 +167,11 @@ export default async function Products({
                 <th>Digital (₱)</th>
                 <th>Stock</th>
                 <th>Status</th>
-                <th>Save</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {data.map((p) => {
-                const formId = `prod-form-${p.id}`;
                 return (
                   <tr key={p.id}>
                     <td>
@@ -180,64 +179,13 @@ export default async function Products({
                       <div className="muted" style={{ fontSize: 11.5 }}>
                         {p.sku || `#${p.id}`}
                       </div>
-                      <form id={formId} action={updateProduct}>
-                        <input type="hidden" name="id" value={p.id} />
-                      </form>
+
                     </td>
                     <td>
                       <span className="pill">{p.format}</span>
                     </td>
                     <td>
-                      <input
-                        form={formId}
-                        type="number"
-                        name="price"
-                        min="0"
-                        step="0.01"
-                        defaultValue={p.price}
-                        required
-                        style={{ width: 96, minHeight: 36, padding: '4px 8px' }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        form={formId}
-                        type="number"
-                        name="digital_price"
-                        min="0"
-                        step="0.01"
-                        defaultValue={p.digital_price}
-                        style={{ width: 96, minHeight: 36, padding: '4px 8px' }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        form={formId}
-                        type="number"
-                        name="stock"
-                        min="0"
-                        defaultValue={p.stock}
-                        required
-                        style={{ width: 82, minHeight: 36, padding: '4px 8px' }}
-                      />
-                    </td>
-                    <td>
-                      <select
-                        form={formId}
-                        name="status"
-                        defaultValue={p.status}
-                        style={{ width: 110, minHeight: 36, padding: '4px 8px' }}
-                      >
-                        <option value="active">active</option>
-                        <option value="draft">draft</option>
-                        <option value="archived">archived</option>
-                      </select>
-                    </td>
-                    <td>
-                      <button form={formId} className="btn btn-sm" type="submit">
-                        Save
-                      </button>
-                    </td>
+                      {p.price}</td><td>{p.digital_price}</td><td>{p.stock}</td><td>{p.status}</td><td><Link className="btn btn-sm" href={`/admin/products/${p.id}/edit`}>Edit</Link><details><summary>{p.status==='archived'?'Delete permanently':'Delete'}</summary><form action={deleteProduct}><input type="hidden" name="id" value={p.id}/><p>{p.status==='archived'?'Permanently remove this product. Completed sales records are retained.':'This first deletion archives the product.'}</p><label><input type="checkbox" name="confirm" value="yes" required/> Confirm removal</label><button className="btn btn-sm" type="submit">{p.status==='archived'?'Delete permanently':'Archive product'}</button></form></details></td>
                   </tr>
                 );
               })}
