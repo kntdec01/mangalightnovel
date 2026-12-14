@@ -343,11 +343,11 @@ export default async function CreatorPage({
                         )}
 
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                          {(s.publication_status === 'draft' || s.publication_status === 'rejected') && (
+                          {s.series_type === 'manga' && ['draft','pending','approved'].includes(s.publication_status) && (
                             <form action={submitSeriesForReview}>
                               <input type="hidden" name="series_id" value={s.id} />
                               <button className="btn btn-sm" type="submit">
-                                Submit series for review
+                                Publish manga
                               </button>
                             </form>
                           )}
