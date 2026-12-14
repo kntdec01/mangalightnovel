@@ -387,10 +387,12 @@ export async function editMangaChapter(form:FormData){
 }
 
 export async function hideManga(form:FormData){
- const {supabase,user}=await requireApprovedCreator();const id=Number(form.get('id'));
- if(form.get('confirm')!=='yes'||!Number.isSafeInteger(id))redirect('/creator?error=Confirm+first');
- const {error}=await supabase.from('manga_series').update({publication_status:'draft'}).eq('id',id).eq('creator_id',user.id).eq('series_type','manga').eq('publication_status','published').select('id').single();
- if(error)redirect('/creator?error=Could+not+hide+manga');revalidatePath('/manga');redirect('/creator?message=Manga+returned+to+draft');
+ const {supabase}=await requireApprovedCreator();const id=Number(form.get('id'));
+ if(form.get('confirm')!=='yes'||!Number.isSafeInteger(id)||id<1)redirect('/creator?error=Confirm+first');
+ const {error}=await supabase.rpc('author_unpublish_manga',{p_series:id});
+ if(error)redirect('/creator?error='+encodeURIComponent(error.message));
+ revalidatePath('/manga');revalidatePath('/shop');revalidatePath('/creator');
+ redirect('/creator?message=Manga+unpublished+and+linked+product+hidden');
 }
 export async function replaceMangaPage(form:FormData){
  const {supabase,user}=await requireApprovedCreator();const sid=Number(form.get('series_id')),cid=Number(form.get('chapter_id')),pid=Number(form.get('page_id'));
