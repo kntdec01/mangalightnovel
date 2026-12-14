@@ -182,7 +182,7 @@ export default async function CreatorPage({
       <aside className="console-sidebar">
         <p className="eyebrow">PUBLISHING</p>
         <h2>Creator Studio</h2>
-        <nav aria-label="Creator studio sections"><Link href="/creator/manga-import">Bulk manga import</Link>
+        <nav aria-label="Creator studio sections"><Link href="/creator/manga-import"><UploadCloud className="ico-sm" /> ZIP Manga Importer</Link>
           <Link href="/creator" className={activeTab === 'series' ? 'is-active' : ''}>
             <BookOpen className="ico-sm" /> My Series ({allSeries.length})
           </Link>
@@ -206,6 +206,7 @@ export default async function CreatorPage({
             </p>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Link className="btn btn-sm" href="/creator/manga-import"><UploadCloud className="ico-sm" /> Import manga ZIP</Link>
             <Link className="btn btn-sm btn-ghost" href="/creator?tab=new-series">
               <PlusCircle className="ico-sm" /> New series
             </Link>
@@ -251,6 +252,7 @@ export default async function CreatorPage({
         </div>
 
         <nav className="tabs-bar" aria-label="Studio workspace views">
+          <Link href="/creator/manga-import">ZIP Manga Importer</Link>
           <Link href="/creator" className={activeTab === 'series' ? 'is-active' : ''}>
             My Series ({allSeries.length})
           </Link>
@@ -374,6 +376,7 @@ export default async function CreatorPage({
           <section className="panel">
             <div className="panel-head">
               <h2>Create a new series</h2>
+              <Link className="btn btn-sm" href="/creator/manga-import">Import title, cover &amp; chapters from ZIP</Link>
               <span className="pill pill-draft">Starts as draft</span>
             </div>
             <form action={createSeries} className="auth-form">
