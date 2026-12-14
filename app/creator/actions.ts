@@ -117,18 +117,17 @@ export async function submitSeriesForReview(formData: FormData) {
   const seriesId = Number(formData.get('series_id'));
   if (!Number.isSafeInteger(seriesId) || seriesId <= 0) redirect('/creator?error=Invalid+series.');
 
-  const { error } = await supabase
-    .from('manga_series')
-    .update({ publication_status: 'published', updated_at: new Date().toISOString() })
-    .eq('id', seriesId)
-    .eq('creator_id', user.id)
-    .eq('series_type', 'manga')
-    .in('publication_status', ['draft', 'pending', 'approved']);
-
-  if (error) redirect('/creator?error=' + encodeURIComponent(error.message));
-  revalidatePath('/creator');
-  revalidatePath('/admin/series');
-  redirect('/creator?message=Manga+publication+requested.');
+  const {data:series}=await supabase.from('manga_series').select('id,series_type,publication_status').eq('id',seriesId).eq('creator_id',user.id).single();
+  if(!series) redirect('/creator?error=Series+not+found.');
+  if(series.series_type==='light_novel'){
+    const {data,error}=await supabase.from('manga_series').update({publication_status:'pending',updated_at:new Date().toISOString()}).eq('id',seriesId).eq('creator_id',user.id).in('publication_status',['draft','rejected']).select('id').single();
+    if(error||!data)redirect('/creator?error=Could+not+submit+novel.');
+  }else{
+    const {error}=await supabase.rpc('publish_complete_manga',{p_series_id:seriesId});
+    if(error)redirect('/creator?error='+encodeURIComponent(error.message));
+  }
+  revalidatePath('/creator');revalidatePath('/manga');revalidatePath('/admin/series');
+  redirect('/creator?message='+encodeURIComponent(series.series_type==='manga'?'Manga published.':'Light novel submitted for review.'));
 }
 
 type MangaPageUploadPlan = {
