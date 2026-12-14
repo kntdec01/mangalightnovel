@@ -415,7 +415,7 @@ export async function reorderMangaPage(form:FormData){
 export async function removeDraftManga(form:FormData){
  const {supabase,user}=await requireApprovedCreator();const id=Number(form.get('id'));
  if(form.get('confirm')!=='yes'||!Number.isSafeInteger(id))redirect('/creator?error=Confirm+first');
- const {error}=await supabase.rpc('author_remove_empty_manga',{p_series:id});
+ const {error}=await supabase.rpc('author_remove_draft_manga',{p_series:id});
  if(error)redirect('/creator?error='+encodeURIComponent(error.message));
- revalidatePath('/creator');redirect('/creator?message=Empty+draft+removed');
+ revalidatePath('/creator');redirect('/creator?message=Manga+draft+deleted');
 }
