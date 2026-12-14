@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getAuthContext } from '@/lib/auth/roles';
-import { createStorageAdminClient } from '@/lib/supabase/admin';
 import MangaReader from './MangaReader';
 
 export const dynamic = 'force-dynamic';
@@ -69,8 +68,7 @@ export default async function MangaChapterPage({
     );
   }
 
-  const admin = createStorageAdminClient();
-  const pageClient = admin ?? supabase;
+  const pageClient = supabase;
   const [{ data: pageRows, error: pageError }, { data: siblingChapters }, { data: prefs }] = await Promise.all([
     pageClient
       .from('chapter_pages')
@@ -93,15 +91,10 @@ export default async function MangaChapterPage({
   ]);
 
   const pages: { id: number; page_number: number; image_url: string }[] = [];
-  let pageDeliveryUnavailable = false;
   let pageSigningFailed = false;
   for (const row of pageRows ?? []) {
     const objectPath = row.image_path.replace(/^loxada-pages\//, '').replace(/^\//, '');
-    if (!admin) {
-      pageDeliveryUnavailable = true;
-      continue;
-    }
-    const { data: signed, error } = await admin.storage
+    const { data: signed, error } = await supabase.storage
       .from('loxada-pages')
       .createSignedUrl(objectPath, 3600);
     if (error || !signed?.signedUrl) {
@@ -134,11 +127,9 @@ export default async function MangaChapterPage({
         </h1>
       </div>
 
-      {(pageError || pageDeliveryUnavailable || pageSigningFailed) && (
+      {(pageError || pageSigningFailed) && (
         <div className="alert">
-          {pageDeliveryUnavailable
-            ? 'Secure chapter page delivery is not configured on the server.'
-            : pageSigningFailed
+          {pageSigningFailed
               ? 'Some chapter pages could not be securely prepared for reading. Please try again later.'
               : 'The chapter page list could not be loaded. Check page records and storage permissions.'}
         </div>
