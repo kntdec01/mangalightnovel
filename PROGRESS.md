@@ -37,7 +37,18 @@ Last updated: 2026-12-14
 - **What remains:** Phases 3–9.
 
 ## Phase 3 — Catalog & Content Data
-- **Status:** `not started`
+- **Status:** `done`
+- **Files changed:**
+  - `supabase/migrations/20261217000300_catalog_categories_suppliers_variants.sql`
+  - `supabase/seed/01_catalog_seed.sql`
+  - `app/shop/page.tsx`
+  - `PROGRESS.md`
+- **Migrations applied:** `20261217000300_catalog_categories_suppliers_variants` (`catalog_categories_suppliers_variants`)
+- **Tests run & results:**
+  - Verified GATE: 10 categories (all with `slug`), 4 suppliers, 3 warehouses, 80 product variants, 0 products without `category_id`, 0 products without a variant, 0 `manga_series` without `category_id`.
+  - Re-ran seed inserts (`ON CONFLICT DO NOTHING`) and confirmed identical row counts (no duplicates).
+  - `npm run build` passed.
+- **What remains:** Phases 4–9.
 
 ## Phase 4 — Reader Content & Access Logic
 - **Status:** `not started`

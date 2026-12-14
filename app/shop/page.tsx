@@ -12,7 +12,7 @@ const FORMATS = ['All', 'Manga', 'Light Novel', 'Merchandise'] as const;
 export default async function Shop({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; q?: string; format?: string }>;
+  searchParams: Promise<{ error?: string; q?: string; format?: string; category?: string }>;
 }) {
   const { supabase: sb } = await enforceReaderRole();
   const params = await searchParams;
@@ -20,13 +20,18 @@ export default async function Shop({
   const format = FORMATS.includes((params.format ?? '') as (typeof FORMATS)[number])
     ? params.format!
     : 'All';
+  const categorySlug = (params.category ?? '').trim().slice(0, 60);
+
+  const { data: categories } = await sb.from('categories').select('id,name,slug').order('name');
+  const activeCat = (categories ?? []).find((c) => c.slug === categorySlug);
 
   let req = sb
     .from('products')
-    .select('id,title,slug,format,genre,cover_path,price,digital_price,stock')
+    .select('id,title,slug,format,genre,category_id,cover_path,price,digital_price,stock,categories(name,slug),product_variants(id,variant_name,price,stock,edition)')
     .eq('status', 'active')
     .order('title');
   if (format !== 'All') req = req.eq('format', format);
+  if (activeCat) req = req.eq('category_id', activeCat.id);
   if (q) req = req.ilike('title', `%${q.replace(/[%_]/g, '')}%`);
 
   const { data: products, error } = await req;
@@ -64,10 +69,18 @@ export default async function Shop({
           placeholder="Search bookstore titles…"
           aria-label="Search bookstore titles"
         />
+        <select name="category" defaultValue={activeCat?.slug ?? ''} aria-label="Category">
+          <option value="">All categories</option>
+          {(categories ?? []).map((cat) => (
+            <option key={cat.id} value={cat.slug ?? ''}>
+              {cat.name}
+            </option>
+          ))}
+        </select>
         <button className="btn btn-sm" type="submit">
           Search
         </button>
-        {(q || format !== 'All') && (
+        {(q || format !== 'All' || activeCat) && (
           <Link className="btn btn-sm btn-ghost" href="/shop">
             Clear
           </Link>
@@ -114,9 +127,23 @@ export default async function Shop({
                 <div style={{ minWidth: 0 }}>
                   <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>{p.title}</h3>
                   <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
+                    {(() => {
+                      const cat = Array.isArray((p as any).categories)
+                        ? (p as any).categories[0]
+                        : (p as any).categories;
+                      return cat?.name ? `${cat.name} · ` : '';
+                    })()}
                     {hasDigital ? `Digital: ${formatPHP(Number(p.digital_price))} · ` : ''}
                     {p.stock > 0 ? `${p.stock} in stock` : 'Print out of stock'}
                   </p>
+                  {!!(p as any).product_variants?.length && (
+                    <p className="muted" style={{ fontSize: 11.5, margin: '4px 0 0' }}>
+                      Editions:{' '}
+                      {((p as any).product_variants as { variant_name: string }[])
+                        .map((v) => v.variant_name)
+                        .join(' / ')}
+                    </p>
+                  )}
                 </div>
 
                 <form action={addCart} className="shop-card-form">
