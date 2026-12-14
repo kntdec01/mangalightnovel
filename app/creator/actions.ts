@@ -402,7 +402,7 @@ export async function replaceMangaPage(form:FormData){
  const key='series-'+sid+'/chapter-'+cid+'/'+crypto.randomUUID()+'.'+mangaImageExtensions[file.type];
  const {error:upload}=await storage.storage.from('loxada-pages').upload(key,new Uint8Array(await file.arrayBuffer()),{contentType:file.type});
  if(upload)redirect('/creator?error=Upload+failed');
- const {error}=await storage.from('chapter_pages').update({image_path:key}).eq('id',pid).eq('chapter_id',cid).select('id').single();
+ const {error}=await supabase.rpc('author_replace_page',{p_series:sid,p_chapter:cid,p_page:pid,p_path:key});
  if(error){await storage.storage.from('loxada-pages').remove([key]);redirect('/creator?error=Page+replacement+failed');}
  revalidatePath('/read/manga/'+cid);redirect('/creator/manage/'+sid);
 }
