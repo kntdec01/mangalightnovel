@@ -61,28 +61,31 @@ export async function signIn(formData: FormData) {
       }
     }
   }
+  if (user?.user_metadata?.creator_intent === true && next === '/') redirect('/creator');
   redirect(next.startsWith('/admin') ? '/' : next);
 }
 
 export async function signUp(formData: FormData) {
+  const creator = formData.get('account_type') === 'creator';
+  const signupPath = creator ? '/signup/creator' : '/signup';
   const display_name = String(formData.get('display_name') || '').trim();
   const email = String(formData.get('email') || '').trim();
   const password = String(formData.get('password') || '');
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect('/signup?error=' + encodeURIComponent('Enter a valid email address.'));
-  if (!display_name || display_name.length > 100) redirect('/signup?error=' + encodeURIComponent('Enter a display name.'));
-  if (password.length < 8) redirect('/signup?error=' + encodeURIComponent('Password must be at least 8 characters.'));
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect(signupPath+'?error=' + encodeURIComponent('Enter a valid email address.'));
+  if (!display_name || display_name.length > 100) redirect(signupPath+'?error=' + encodeURIComponent('Enter a display name.'));
+  if (password.length < 8) redirect(signupPath+'?error=' + encodeURIComponent('Password must be at least 8 characters.'));
   const supabase = await createClient();
   const siteUrl = await getSiteUrl();
   const { error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      data: { display_name },
-      emailRedirectTo: `${siteUrl}/auth/callback`,
+      data: { display_name, ...(creator ? { creator_intent: true } : {}) },
+      emailRedirectTo: `${siteUrl}/auth/callback${creator ? '?next=/creator' : ''}`,
     },
   });
-  if (error) redirect('/signup?error=' + encodeURIComponent(error.message));
-  redirect('/login?message=' + encodeURIComponent('Check your email to confirm your account.'));
+  if (error) redirect(signupPath+'?error=' + encodeURIComponent(error.message));
+  redirect('/login?'+(creator ? 'next=%2Fcreator&' : '')+'message=' + encodeURIComponent(creator ? 'Confirm your email, then log in to submit your creator application.' : 'Check your email to confirm your account.'));
 }
 
 export async function requestPasswordReset(formData: FormData) {
