@@ -4,17 +4,16 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 
-export async function reviewSeriesAction(formData: FormData) {
+export async function reviewSeriesAction(decision: string, formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
   const id = Number(formData.get('id'));
-  const decision = String(formData.get('decision') ?? '');
   const note = String(formData.get('review_note') ?? '').trim();
 
   if (!Number.isSafeInteger(id) || !['published', 'rejected', 'unpublished'].includes(decision)) {
-    redirect('/admin/series?error=1');
+    redirect('/admin/series?error=Invalid+moderation+decision+or+record');
   }
 
   const { error } = await supabase.rpc('review_series', {
@@ -22,27 +21,30 @@ export async function reviewSeriesAction(formData: FormData) {
     p_decision: decision,
     p_review_note: note,
   });
-  if (error) redirect('/admin/series?error=1');
+  if (error) redirect('/admin/series?error=' + encodeURIComponent(error.message));
 
   revalidatePath('/admin/series');
+  revalidatePath('/admin/products');
+  revalidatePath('/creator');
+  revalidatePath('/shop');
+  revalidatePath('/series/[slug]', 'page');
   revalidatePath('/manga');
   revalidatePath('/light-novels');
   revalidatePath('/');
   redirect('/admin/series?message=' + encodeURIComponent(`Series marked ${decision}.`));
 }
 
-export async function reviewChapterAction(formData: FormData) {
+export async function reviewChapterAction(decision: string, formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
   const kind = String(formData.get('kind') ?? '');
   const id = Number(formData.get('id'));
-  const decision = String(formData.get('decision') ?? '');
   const note = String(formData.get('review_note') ?? '').trim();
 
   if (!['manga', 'light_novel'].includes(kind) || !Number.isSafeInteger(id) || !['published', 'rejected'].includes(decision)) {
-    redirect('/admin/series?error=1');
+    redirect('/admin/series?error=Invalid+moderation+decision+or+record');
   }
 
   const { error } = await supabase.rpc('review_chapter', {
@@ -51,9 +53,13 @@ export async function reviewChapterAction(formData: FormData) {
     p_decision: decision,
     p_review_note: note,
   });
-  if (error) redirect('/admin/series?error=1');
+  if (error) redirect('/admin/series?error=' + encodeURIComponent(error.message));
 
   revalidatePath('/admin/series');
+  revalidatePath('/admin/products');
+  revalidatePath('/creator');
+  revalidatePath('/shop');
+  revalidatePath('/series/[slug]', 'page');
   revalidatePath('/');
   redirect('/admin/series?message=' + encodeURIComponent(`Chapter marked ${decision}.`));
 }
