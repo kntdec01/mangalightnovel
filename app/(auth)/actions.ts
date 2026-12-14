@@ -95,44 +95,8 @@ export async function requestPasswordReset(formData: FormData) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${siteUrl}/auth/confirm?next=/update-password`,
   });
-  if (error) redirect('/forgot-password?error=' + encodeURIComponent('Unable to send a reset code right now. Please try again later.'));
-  redirect('/forgot-password?step=code&message=' + encodeURIComponent('If an account exists for that email, a reset code has been sent. Enter the same email and the code from your inbox.'));
-}
-
-export async function verifyPasswordResetCode(formData: FormData) {
-  const email = String(formData.get('email') || '').trim();
-  const token = String(formData.get('token') || '').trim();
-  const password = String(formData.get('password') || '');
-  const confirmPassword = String(formData.get('confirm_password') || '');
-  const codeStep = '/forgot-password?step=code';
-
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    redirect(codeStep + '&error=' + encodeURIComponent('Enter the email address where the code was sent.'));
-  }
-  if (!/^\d{6}$/.test(token)) {
-    redirect(codeStep + '&error=' + encodeURIComponent('Enter the 6-digit code from your email.'));
-  }
-  if (password.length < 8) {
-    redirect(codeStep + '&error=' + encodeURIComponent('Password must be at least 8 characters.'));
-  }
-  if (password !== confirmPassword) {
-    redirect(codeStep + '&error=' + encodeURIComponent('The passwords do not match.'));
-  }
-
-  const supabase = await createClient();
-  const { error: verifyError } = await supabase.auth.verifyOtp({ email, token, type: 'recovery' });
-  if (verifyError) {
-    redirect(codeStep + '&error=' + encodeURIComponent('That code is invalid or expired. Request a new code and try again.'));
-  }
-  const { error: updateError } = await supabase.auth.updateUser({ password });
-  if (updateError) {
-    redirect(codeStep + '&error=' + encodeURIComponent('The password could not be updated. Request a new code and try again.'));
-  }
-  const { error: signOutError } = await supabase.auth.signOut();
-  if (signOutError) {
-    redirect('/login?message=' + encodeURIComponent('Your password has been updated. If you are still signed in, sign out before logging in with the new password.'));
-  }
-  redirect('/login?message=' + encodeURIComponent('Your password has been updated. You can now log in.'));
+  if (error) redirect('/forgot-password?error=' + encodeURIComponent('Unable to send a reset link right now. Please try again later.'));
+  redirect('/forgot-password?message=' + encodeURIComponent('If an account exists for that email, a reset link has been sent. Open the link in your inbox.'));
 }
 
 export async function updatePassword(formData: FormData) {
