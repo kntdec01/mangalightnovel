@@ -362,3 +362,22 @@ export async function createNovelChapter(formData: FormData) {
   revalidatePath('/admin/series');
   redirect('/creator?message=Light+novel+chapter+submitted+for+review.');
 }
+
+export async function editManga(form:FormData){
+ const {supabase,user}=await requireApprovedCreator();
+ const id=Number(form.get('id')),title=clean(form.get('title'));
+ if(!Number.isSafeInteger(id)||id<1||title.length<2||title.length>140)redirect('/creator?error=Invalid+manga');
+ const {data:s}=await supabase.from('manga_series').select('id,cover_path').eq('id',id).eq('creator_id',user.id).eq('series_type','manga').single();
+ if(!s)redirect('/creator?error=Manga+not+found');
+ let cover_path=s.cover_path;const file=form.get('cover');
+ if(file instanceof File&&file.size){const ext=mangaImageExtensions[file.type];const storage=createStorageAdminClient();if(!ext||!storage||file.size>1024*1024)redirect('/creator?error=Invalid+cover');const key='series/'+user.id+'/'+crypto.randomUUID()+'.'+ext;const {error}=await storage.storage.from('loxada-covers').upload(key,new Uint8Array(await file.arrayBuffer()),{contentType:file.type});if(error)redirect('/creator?error=Cover+upload+failed');cover_path=key;}
+ const {error}=await supabase.from('manga_series').update({title,cover_path,genre:clean(form.get('genre')).slice(0,100),synopsis:clean(form.get('synopsis')).slice(0,5000)}).eq('id',id).eq('creator_id',user.id).select('id').single();
+ if(error)redirect('/creator?error=Update+failed');revalidatePath('/manga');revalidatePath('/creator');redirect('/creator?message=Manga+updated');
+}
+export async function editMangaChapter(form:FormData){
+ const {supabase,user}=await requireApprovedCreator();const id=Number(form.get('id')),sid=Number(form.get('series_id')),n=Number(form.get('chapter_number'));
+ const {data:s}=await supabase.from('manga_series').select('id').eq('id',sid).eq('creator_id',user.id).eq('series_type','manga').single();
+ if(!s||!Number.isSafeInteger(id)||!Number.isFinite(n)||n<0)redirect('/creator?error=Invalid+chapter');
+ const {error}=await supabase.from('chapters').update({title:clean(form.get('title')).slice(0,140),chapter_number:n}).eq('id',id).eq('series_id',sid).select('id').single();
+ if(error)redirect('/creator?error=Chapter+update+failed');revalidatePath('/creator');redirect('/creator/manage/'+sid);
+}
