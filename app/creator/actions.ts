@@ -119,15 +119,16 @@ export async function submitSeriesForReview(formData: FormData) {
 
   const { error } = await supabase
     .from('manga_series')
-    .update({ publication_status: 'pending', updated_at: new Date().toISOString() })
+    .update({ publication_status: 'published', updated_at: new Date().toISOString() })
     .eq('id', seriesId)
     .eq('creator_id', user.id)
-    .in('publication_status', ['draft', 'rejected']);
+    .eq('series_type', 'manga')
+    .in('publication_status', ['draft', 'pending', 'approved']);
 
   if (error) redirect('/creator?error=' + encodeURIComponent(error.message));
   revalidatePath('/creator');
   revalidatePath('/admin/series');
-  redirect('/creator?message=Series+submitted+for+moderation.');
+  redirect('/creator?message=Manga+publication+requested.');
 }
 
 type MangaPageUploadPlan = {
@@ -311,7 +312,7 @@ export async function finalizeMangaChapterUpload(
 
   const { error: updateError } = await supabase
     .from('chapters')
-    .update({ status: 'pending' })
+    .update({ status: 'published', release_at: new Date().toISOString() })
     .eq('id', chapter.id)
     .eq('status', 'draft')
     .select('id')
@@ -320,7 +321,7 @@ export async function finalizeMangaChapterUpload(
 
   revalidatePath('/creator');
   revalidatePath('/admin/series');
-  return { ok: true as const, message: 'Manga chapter uploaded and submitted for review.' };
+  return { ok: true as const, message: 'Manga chapter uploaded and published.' };
 }
 
 export async function createNovelChapter(formData: FormData) {
