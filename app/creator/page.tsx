@@ -185,7 +185,7 @@ export default async function CreatorPage({
       <aside className="console-sidebar">
         <p className="eyebrow">PUBLISHING</p>
         <h2>Creator Studio</h2>
-        <nav aria-label="Creator studio sections"><Link href="/creator/manga-import"><UploadCloud className="ico-sm" /> ZIP Manga Importer</Link>
+        <nav aria-label="Creator studio sections"><Link href="/creator/earnings">Earnings &amp; Payouts</Link><Link href="/creator/manga-import"><UploadCloud className="ico-sm" /> ZIP Manga Importer</Link>
           <Link href="/creator" className={activeTab === 'series' ? 'is-active' : ''}>
             <BookOpen className="ico-sm" /> My Series ({allSeries.length})
           </Link>
