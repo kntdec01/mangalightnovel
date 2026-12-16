@@ -31,7 +31,7 @@ type OrderRow = {
   }[];
 };
 
-async function fetchAllAnalyticsOrders(sb: Awaited<ReturnType<typeof createClient>>, yearFilter: string) {
+async function fetchAllAnalyticsOrders(sb: Awaited<ReturnType<typeof createClient>>, start: string, end: string) {
   const PAGE = 1000;
   const rows: OrderRow[] = [];
   for (let batch = 0; batch < 50; batch++) {
@@ -42,14 +42,10 @@ async function fetchAllAnalyticsOrders(sb: Awaited<ReturnType<typeof createClien
         'id,order_number,total,payment_status,order_status,created_at,order_items(product_id,title_snapshot,quantity,unit_price,unit_cost,edition)',
       )
       .neq('order_status', 'cancelled')
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: true }).order('id', { ascending: true })
       .range(from, from + PAGE - 1);
 
-    if (yearFilter) {
-      q = q
-        .gte('created_at', `${yearFilter}-01-01T00:00:00Z`)
-        .lte('created_at', `${yearFilter}-12-31T23:59:59Z`);
-    }
+    if (start) q = q.gte('created_at', `${start}T00:00:00Z`).lt('created_at', `${end}T00:00:00Z`);
 
     const { data, error } = await q;
     if (error) return { rows: [] as OrderRow[], error };
@@ -76,21 +72,19 @@ export default async function Analytics({
   const grain = ['year', 'quarter', 'month', 'day'].includes(p.grain ?? '') ? p.grain! : 'month';
   const yearFilter = /^20\d\d$/.test(p.year ?? '') ? p.year! : '';
 
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const monthFilter = yearFilter && /^(0[1-9]|1[0-2])$/.test(p.month ?? '') ? p.month! : '';
+  const start = yearFilter ? `${yearFilter}-${monthFilter || '01'}-01` : '';
+  const end = yearFilter ? new Date(Date.UTC(Number(yearFilter), monthFilter ? Number(monthFilter) : 12, 1)).toISOString().slice(0,10) : '';
   let expQuery = sb.from('operating_expenses').select('amount,expense_date,category').limit(5000);
-  if (yearFilter) {
-    expQuery = expQuery.gte('expense_date', `${yearFilter}-01-01`).lte('expense_date', `${yearFilter}-12-31`);
-  }
+  if (start) expQuery = expQuery.gte('expense_date', start).lt('expense_date', end);
 
   let refQuery = sb.from('refunds').select('amount,status,created_at').eq('status', 'completed').limit(5000);
-  if (yearFilter) {
-    refQuery = refQuery
-      .gte('created_at', `${yearFilter}-01-01T00:00:00Z`)
-      .lte('created_at', `${yearFilter}-12-31T23:59:59Z`);
-  }
+  if (start) refQuery = refQuery.gte('created_at', `${start}T00:00:00Z`).lt('created_at', `${end}T00:00:00Z`);
 
   const [{ rows: orders, error: ordersError }, { data: products }, { data: expenses }, { data: refunds }] =
     await Promise.all([
-      fetchAllAnalyticsOrders(sb, yearFilter),
+      fetchAllAnalyticsOrders(sb, start, end),
       sb.from('products').select('id,title,format,stock,status').order('title'),
       expQuery,
       refQuery,
@@ -141,7 +135,7 @@ export default async function Analytics({
       fmtAgg.units += units;
       byFormat.set(fmt, fmtAgg);
 
-      const prodKey = String(item.product_id);
+      const prodKey = item.product_id == null ? `historical:${title}` : String(item.product_id);
       const prodAgg = byProduct.get(prodKey) ?? { title, units: 0, revenue: 0 };
       prodAgg.units += units;
       prodAgg.revenue += rev;
@@ -158,6 +152,8 @@ export default async function Analytics({
   const peakPeriodRevenue = Math.max(1, ...chartPeriods.map(([, v]) => v.revenue));
 
   const topProducts = [...byProduct.values()].sort((a, b) => b.units - a.units).slice(0, 8);
+  const topRevenue = [...byProduct.values()].sort((a,b) => b.revenue - a.revenue || b.units - a.units).slice(0,8);
+  const peakRevenue = Math.max(1, ...topRevenue.map(x => x.revenue));
   const peakUnits = Math.max(1, ...topProducts.map((x) => x.units));
   const formatsSorted = [...byFormat.entries()].sort(([, a], [, b]) => b.revenue - a.revenue);
   const maxStock = Math.max(1, ...(products ?? []).map((pr) => pr.stock));
@@ -183,7 +179,7 @@ export default async function Analytics({
           <h1>Revenue &amp; Catalog Analytics</h1>
           <p>
             Live aggregation across {orders.length.toLocaleString()} non-cancelled orders
-            {yearFilter ? ` in ${yearFilter}` : ' (all time)'}.
+            {yearFilter ? ` in ${monthFilter ? months[Number(monthFilter)-1] + ' ' : ''}${yearFilter}` : ' (all time)'}.
           </p>
         </div>
       </div>
@@ -192,6 +188,13 @@ export default async function Analytics({
         <label>
           Year filter
           <input name="year" defaultValue={yearFilter} placeholder="All (e.g. 2025)" maxLength={4} style={{ width: 140 }} />
+        </label>
+        <label>
+          Month filter (select year first)
+          <select name="month" defaultValue={monthFilter} style={{ width: 160 }}>
+            <option value="">All months</option>
+            {months.map((name,i) => <option key={name} value={String(i+1).padStart(2,'0')}>{name}</option>)}
+          </select>
         </label>
         <label>
           Time grain
@@ -212,6 +215,7 @@ export default async function Analytics({
         )}
       </form>
 
+      {p.month && !yearFilter && <p className="alert">Enter a year to filter by month.</p>}
       {ordersError ? (
         <p className="alert" role="alert">
           Unable to load analytics data.
@@ -352,8 +356,8 @@ export default async function Analytics({
                 <span className="pill">Top {topProducts.length}</span>
               </div>
               {topProducts.length ? (
-                topProducts.map((item) => (
-                  <div className="bar-row" key={item.title}>
+                topProducts.map((item, index) => (
+                  <div className="bar-row" key={index}>
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.title}>
                       {item.title}
                     </span>
@@ -407,6 +411,16 @@ export default async function Analytics({
             </section>
           </div>
 
+          <section className="panel" style={{ marginBottom: 20 }}>
+            <div className="panel-head"><h3>Top sales (revenue)</h3><span className="pill">Top {topRevenue.length}</span></div>
+            {topRevenue.length ? topRevenue.map((item,index) => (
+              <div className="bar-row" key={index}>
+                <span title={item.title} style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{index+1}. {item.title}</span>
+                <div className="bar-track"><div className="bar-fill" style={{width: `${item.revenue / peakRevenue * 100}%`}} /></div>
+                <strong style={{whiteSpace:'nowrap',fontSize:12.5}}>{formatPHP(item.revenue)} · {item.units.toLocaleString()} units</strong>
+              </div>
+            )) : <p className="muted">No paid sales in this period.</p>}
+          </section>
           <section className="panel">
             <div className="panel-head">
               <h3>Current inventory · live stock ({products?.length ?? 0} titles)</h3>
