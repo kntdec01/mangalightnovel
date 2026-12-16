@@ -16,8 +16,8 @@ export default async function SeriesPage({
   searchParams: Promise<{ message?: string; error?: string; sort?: string }>;
 }) {
   const { slug } = await params;
-  const { supabase, user, role } = await getAuthContext();
-  if (role === 'admin') redirect('/admin');
+  const { supabase, user, role, suspended } = await getAuthContext();
+  if (suspended) redirect('/login');
 
   const search = await searchParams;
   const { data: series, error } = await supabase
@@ -28,7 +28,6 @@ export default async function SeriesPage({
   if (error || !series) notFound();
 
   const isCreator = !!user && role === 'author' && series.creator_id === user.id;
-  if (role === 'author' && !isCreator) redirect('/creator');
   if (series.publication_status !== 'published' && !isCreator) notFound();
 
   const canFollow = !!user && role === 'customer';
