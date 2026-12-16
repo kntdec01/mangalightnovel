@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { Bookmark, BookmarkCheck, BookOpen, Lock } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookOpen, Lock, ShoppingBag, Heart, ArrowRight } from 'lucide-react';
 import { getAuthContext } from '@/lib/auth/roles';
-import { resolveCoverUrl } from '@/lib/commerce';
+import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 import BookCover from '@/components/ui/BookCover';
 import { followSeries } from '../actions';
+import { addCart } from '@/app/shop/actions';
+import { saveWishlist } from '@/app/wishlist/actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +51,19 @@ export default async function SeriesPage({
     .eq('status', 'published')
     .order('chapter_number', { ascending: search.sort === 'asc' });
 
+  // Match actual catalog products, including older chapter-linked volumes.
+  const chapterIds = (chapters ?? []).map(ch => ch.id);
+  const { data: links } = chapterIds.length
+    ? await supabase.from(isNovel ? 'product_novel_chapters' : 'product_chapters')
+        .select('product_id').in(isNovel ? 'novel_chapter_id' : 'chapter_id', chapterIds)
+    : { data: [] };
+  const productIds = [...new Set((links ?? []).map(link => link.product_id))];
+  const productQuery = supabase.from('products')
+    .select('id,title,price,digital_price,stock')
+    .eq('status', 'active').order('title');
+  const { data: editions } = await (productIds.length
+    ? productQuery.or(`manga_series_id.eq.${series.id},id.in.(${productIds.join(',')})`)
+    : productQuery.eq('manga_series_id', series.id));
   const firstChapter = search.sort === 'asc' ? chapters?.[0] : chapters?.[chapters.length - 1];
 
   return (
@@ -127,6 +142,44 @@ export default async function SeriesPage({
               </Link>
             )}
           </div>
+          {series.publication_status === 'published' && (
+            <div style={{ marginTop: 22, display: 'grid', gap: 12 }}>
+              <h3 style={{ margin: 0 }}>Shop editions</h3>
+              {editions?.length ? editions.map(product => {
+                const print = product.stock > 0 && Number(product.price) > 0;
+                const digital = Number(product.digital_price) > 0;
+                return (
+                  <div key={product.id} style={{ borderTop: '1px solid var(--lx-border)', paddingTop: 12, display: 'grid', gap: 8 }}>
+                    <strong>{product.title}</strong>
+                    <span className="muted" style={{ fontSize: 13 }}>
+                      {print ? `Print: ${formatPHP(Number(product.price))}` : 'Print unavailable'}
+                      {digital ? ` · Digital: ${formatPHP(Number(product.digital_price))}` : ''}
+                    </span>
+                    {canFollow ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        {(print || digital) && (
+                          <form action={addCart} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                            <input type="hidden" name="id" value={product.id} />
+                            <input type="hidden" name="quantity" value="1" />
+                            <select name="edition" aria-label="Purchase edition" defaultValue={print ? 'physical' : 'digital'}>
+                              {print && <option value="physical">Print</option>}
+                              {digital && <option value="digital">Digital</option>}
+                            </select>
+                            <button className="btn btn-sm btn-soft" type="submit"><ShoppingBag className="ico-sm" /> Add to cart</button>
+                            <button className="btn btn-sm" type="submit" name="intent" value="buy-now"><ArrowRight className="ico-sm" /> Buy now</button>
+                          </form>
+                        )}
+                        <form action={saveWishlist}>
+                          <input type="hidden" name="id" value={product.id} />
+                          <button className="btn btn-sm btn-ghost" type="submit"><Heart className="ico-sm" /> Add to wishlist</button>
+                        </form>
+                      </div>
+                    ) : !user ? <Link className="btn btn-sm btn-ghost" href="/login">Log in to purchase or save</Link> : null}
+                  </div>
+                );
+              }) : <p className="muted">No store editions available yet.</p>}
+            </div>
+          )}
         </div>
       </section>
 
