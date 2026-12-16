@@ -1,10 +1,8 @@
 import Link from 'next/link';
-import { ShoppingBag } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { enforcePublicBrowse } from '@/lib/auth/roles';
 import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 import BookCover from '@/components/ui/BookCover';
-import {saveWishlist} from '../wishlist/actions';
-import { addCart } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -113,10 +111,10 @@ export default async function Shop({
           {products.map((p) => {
             const coverUrl = resolveCoverUrl(sb, p.cover_path);
             const hasDigital = Number(p.digital_price) > 0;
-            const outOfStock = p.stock < 1 && !hasDigital;
 
             return (
               <article id={`product-${p.id}`} className="shop-card" key={p.id}>
+                <Link href={`/shop/${p.id}`} aria-label={`View ${p.title}`}>
                 <BookCover
                   title={p.title}
                   coverUrl={coverUrl}
@@ -126,9 +124,10 @@ export default async function Shop({
                   <span className="cover-badge-top">{p.format}</span>
                   <span className="cover-badge-price">{formatPHP(Number(p.price))}</span>
                 </BookCover>
+                </Link>
 
                 <div style={{ minWidth: 0 }}>
-                  <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>{p.title}</h3>
+                  <h3 style={{ margin: '0 0 4px', fontSize: 15 }}><Link href={`/shop/${p.id}`}>{p.title}</Link></h3>
                   <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
                     {(() => {
                       const cat = Array.isArray((p as any).categories)
@@ -149,36 +148,7 @@ export default async function Shop({
                   )}
                 </div>
 
-                {!readOnly && <><form action={addCart} className="shop-card-form">
-                  <input type="hidden" name="id" value={p.id} />
-                  <div className="shop-card-row">
-                    {hasDigital ? (
-                      <select
-                        name="edition"
-                        aria-label="Edition"
-                        defaultValue={p.stock > 0 ? 'physical' : 'digital'}
-                      >
-                        {p.stock > 0 && <option value="physical">Print</option>}
-                        <option value="digital">Digital</option>
-                      </select>
-                    ) : (
-                      <input type="hidden" name="edition" value="physical" />
-                    )}
-                    <input
-                      type="number"
-                      name="quantity"
-                      min="1"
-                      max={hasDigital && p.stock < 1 ? 1 : Math.min(50, Math.max(1, p.stock))}
-                      defaultValue="1"
-                      aria-label="Quantity"
-                      required
-                      style={{ width: 72, flex: '0 0 72px' }}
-                    />
-                  </div>
-                  <button className="btn btn-sm" type="submit" disabled={outOfStock}>
-                    <ShoppingBag className="ico-sm" /> Add to cart
-                  </button>
-                </form><form action={saveWishlist}><input type="hidden" name="id" value={p.id}/><button className="btn btn-sm btn-ghost">♡ Save to wishlist</button></form></>}
+                <Link className="btn btn-sm" href={`/shop/${p.id}`}>View details <ArrowRight className="ico-sm" /></Link>
               </article>
             );
           })}
