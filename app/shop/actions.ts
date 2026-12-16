@@ -46,7 +46,7 @@ export async function addCart(form: FormData) {
 
   if (result.error) redirect('/cart?error=save');
   revalidatePath('/cart');
-  redirect('/cart');
+  redirect(form.get('intent') === 'buy-now' ? '/checkout' : '/cart');
 }
 
 export async function changeCart(form: FormData) {
