@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { enforceReaderRole } from '@/lib/auth/roles';
+import { enforcePublicBrowse } from '@/lib/auth/roles';
 import { resolveCoverUrl } from '@/lib/commerce';
 import BookCover from '@/components/ui/BookCover';
 
@@ -14,7 +14,7 @@ export default async function MangaPage({
   const q = (params.q ?? '').trim().slice(0, 80);
   const genre = (params.genre ?? '').trim().slice(0, 60);
   const sort = params.sort === 'title' ? 'title' : 'newest';
-  const { supabase: sb } = await enforceReaderRole();
+  const { supabase: sb } = await enforcePublicBrowse();
 
   let req = sb
     .from('manga_series')

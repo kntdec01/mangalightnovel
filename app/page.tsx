@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, BookOpen, Clock, ShoppingBag, Sparkles } from 'lucide-react';
-import { enforceReaderRole } from '@/lib/auth/roles';
+import { enforcePublicBrowse } from '@/lib/auth/roles';
 import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 import BookCover from '@/components/ui/BookCover';
 
@@ -16,7 +16,7 @@ type FeedChapter = {
 };
 
 export default async function HomePage() {
-  const { supabase, user } = await enforceReaderRole();
+  const { supabase, user, role } = await enforcePublicBrowse();
 
   const [
     { data: series, error },
@@ -49,7 +49,7 @@ export default async function HomePage() {
       .eq('status', 'published')
       .order('created_at', { ascending: false })
       .limit(36),
-    user
+    user && role === 'customer'
       ? supabase
           .from('reading_progress')
           .select(

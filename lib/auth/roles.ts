@@ -59,3 +59,10 @@ export async function enforceReaderRole(options?: { requireAuth?: boolean; login
 
   return ctx;
 }
+
+// Public browsing only; never use this guard for customer mutations.
+export async function enforcePublicBrowse() {
+  const ctx = await getAuthContext();
+  if (ctx.suspended) redirect('/login?error=' + encodeURIComponent('Your account is suspended or inactive.'));
+  return ctx;
+}
