@@ -19,7 +19,7 @@ export default async function Admin() {
     sb
       .from('orders')
       .select('id,order_number,total,order_status,payment_status,created_at')
-      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(8),
     sb.from('orders').select('id', { count: 'exact', head: true }),
     sb
