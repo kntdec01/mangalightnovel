@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ShoppingBag } from 'lucide-react';
-import { enforceReaderRole } from '@/lib/auth/roles';
+import { enforcePublicBrowse } from '@/lib/auth/roles';
 import { formatPHP, resolveCoverUrl } from '@/lib/commerce';
 import BookCover from '@/components/ui/BookCover';
 import {saveWishlist} from '../wishlist/actions';
@@ -15,7 +15,8 @@ export default async function Shop({
 }: {
   searchParams: Promise<{ error?: string; q?: string; format?: string; category?: string }>;
 }) {
-  const { supabase: sb } = await enforceReaderRole();
+  const { supabase: sb, role } = await enforcePublicBrowse();
+  const readOnly = role === 'admin' || role === 'author';
   const params = await searchParams;
   const q = (params.q ?? '').trim().slice(0, 80);
   const format = FORMATS.includes((params.format ?? '') as (typeof FORMATS)[number])
@@ -41,7 +42,8 @@ export default async function Shop({
     <>
       <div className="page-head">
         <p className="eyebrow">LOXADA STORE</p>
-        <h1>Bookstore</h1><Link className="btn btn-sm" href="/wishlist">My wishlist</Link>
+        <h1>Bookstore</h1>{!readOnly && <Link className="btn btn-sm" href="/wishlist">My wishlist</Link>}
+        {readOnly && <p className="notice">Storefront preview — purchases and wishlist changes are disabled for this role.</p>}
         <p>Collect print volumes, digital editions, and official merchandise.</p>
       </div>
 
@@ -147,7 +149,7 @@ export default async function Shop({
                   )}
                 </div>
 
-                <form action={addCart} className="shop-card-form">
+                {!readOnly && <><form action={addCart} className="shop-card-form">
                   <input type="hidden" name="id" value={p.id} />
                   <div className="shop-card-row">
                     {hasDigital ? (
@@ -176,7 +178,7 @@ export default async function Shop({
                   <button className="btn btn-sm" type="submit" disabled={outOfStock}>
                     <ShoppingBag className="ico-sm" /> Add to cart
                   </button>
-                </form><form action={saveWishlist}><input type="hidden" name="id" value={p.id}/><button className="btn btn-sm btn-ghost">♡ Save to wishlist</button></form>
+                </form><form action={saveWishlist}><input type="hidden" name="id" value={p.id}/><button className="btn btn-sm btn-ghost">♡ Save to wishlist</button></form></>}
               </article>
             );
           })}
