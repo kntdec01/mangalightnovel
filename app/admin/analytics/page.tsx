@@ -97,7 +97,7 @@ export default async function Analytics({
   let totalUnits = 0;
   let grossRevenue = 0;
   let totalCost = 0;
-  const byPeriod = new Map<string, { revenue: number; units: number; profit: number }>();
+  const byPeriod = new Map<string, { revenue: number; units: number; profit: number; orders: number }>();
   const byFormat = new Map<string, { revenue: number; units: number }>();
   const byProduct = new Map<string, { title: string; units: number; revenue: number }>();
 
@@ -111,6 +111,9 @@ export default async function Analytics({
 
   for (const order of paidOrders) {
     const periodKey = formatPeriod(order.created_at);
+    const bucket = byPeriod.get(periodKey) ?? { revenue: 0, units: 0, profit: 0, orders: 0 };
+    bucket.orders += 1;
+    byPeriod.set(periodKey, bucket);
     const items = Array.isArray(order.order_items) ? order.order_items : [];
     for (const item of items) {
       const units = Number(item.quantity);
@@ -124,7 +127,7 @@ export default async function Analytics({
       grossRevenue += rev;
       totalCost += cost;
 
-      const periodAgg = byPeriod.get(periodKey) ?? { revenue: 0, units: 0, profit: 0 };
+      const periodAgg = byPeriod.get(periodKey) ?? { revenue: 0, units: 0, profit: 0, orders: 0 };
       periodAgg.revenue += rev;
       periodAgg.units += units;
       periodAgg.profit += rev - cost;
@@ -149,7 +152,7 @@ export default async function Analytics({
 
   const allPeriods = [...byPeriod.entries()].sort(([a], [b]) => a.localeCompare(b));
   const chartPeriods = grain === 'day' && allPeriods.length > 35 ? allPeriods.slice(-35) : allPeriods;
-  const peakPeriodRevenue = Math.max(1, ...chartPeriods.map(([, v]) => v.revenue));
+  const peakPeriodRevenue = Math.max(0, ...chartPeriods.map(([, v]) => v.revenue));
 
   const topProducts = [...byProduct.values()].sort((a, b) => b.units - a.units).slice(0, 8);
   const topRevenue = [...byProduct.values()].sort((a,b) => b.revenue - a.revenue || b.units - a.units).slice(0,8);
@@ -275,7 +278,7 @@ export default async function Analytics({
                   Revenue trend by {grain}
                 </h2>
                 <p className="muted" style={{ margin: '2px 0 0', fontSize: 12.5 }}>
-                  {chartPeriods.length} period buckets rendered (hover bars for exact amounts)
+                  {chartPeriods.length} period buckets rendered (hover or focus bars for details; click a month to filter)
                   {grain === 'day' && allPeriods.length > 35 ? ' · showing latest 35 days' : ''}
                 </p>
               </div>
@@ -290,9 +293,10 @@ export default async function Analytics({
               <svg
                 className="chart-svg"
                 viewBox={`0 0 ${svgW} ${svgH}`}
-                role="img"
+                role="group"
                 aria-label={`Paid order revenue grouped by ${grain}`}
               >
+                <style>{'.revenue-tooltip{display:none}.revenue-bar:hover .revenue-tooltip,.revenue-bar:focus .revenue-tooltip{display:block}.revenue-bar:focus{outline:2px solid #a24c36}'}</style>
                 {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
                   const y = padT + plotH * (1 - frac);
                   return (
@@ -312,12 +316,17 @@ export default async function Analytics({
                 })}
 
                 {chartPeriods.map(([label, val], idx) => {
-                  const h = Math.max(2, (val.revenue / peakPeriodRevenue) * plotH);
+                  const h = Math.max(2, (val.revenue / Math.max(1, peakPeriodRevenue)) * plotH);
                   const x = padL + idx * barStep + (barStep - barW) / 2;
                   const y = padT + plotH - h;
                   const showTick = idx % tickEvery === 0 || idx === chartPeriods.length - 1;
+                  const detail = `${label}: ${formatPHP(val.revenue)} · ${val.orders.toLocaleString()} paid orders · ${val.units.toLocaleString()} units sold`;
+                  const href = grain === 'month' ? `/admin/analytics?year=${label.slice(0,4)}&month=${label.slice(5,7)}&grain=day` : undefined;
                   return (
                     <g key={label}>
+                      <a href={href} tabIndex={0} aria-label={detail + (href ? ' — view month' : '')} className="revenue-bar" style={{cursor:href?'pointer':'default'}}>
+                      <title>{detail}</title>
+                      <rect x={padL + idx * barStep} y={padT} width={barStep} height={plotH} fill="transparent" />
                       <rect
                         x={x}
                         y={y}
@@ -327,10 +336,15 @@ export default async function Analytics({
                         fill={idx === chartPeriods.length - 1 ? '#a24c36' : '#596d51'}
                         opacity={0.9}
                       >
-                        <title>
-                          {label}: {formatPHP(val.revenue)} ({val.units.toLocaleString()} units)
-                        </title>
                       </rect>
+                      <g className="revenue-tooltip" pointerEvents="none" transform={`translate(${Math.max(4,Math.min(svgW-224,x+barW/2-110))},${Math.max(2,y-76)})`}>
+                        <rect width="220" height="70" rx="7" fill="#342d28" />
+                        <text x="10" y="15" fill="white" fontSize="11" fontWeight="bold">{label}</text>
+                        <text x="10" y="30" fill="white" fontSize="11">Revenue: {formatPHP(val.revenue)}</text>
+                        <text x="10" y="45" fill="white" fontSize="11">Paid orders: {val.orders.toLocaleString()}</text>
+                        <text x="10" y="60" fill="white" fontSize="11">Units sold: {val.units.toLocaleString()}</text>
+                      </g>
+                      </a>
                       {showTick && (
                         <text
                           x={x + barW / 2}
