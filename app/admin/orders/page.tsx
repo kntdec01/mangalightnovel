@@ -30,7 +30,7 @@ export default async function Orders({
       'id,order_number,total,order_status,payment_status,payment_method,recipient,created_at',
       { count: 'exact' },
     )
-    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .range(from, to);
 
   if (statusFilter !== 'all') req = req.eq('order_status', statusFilter);
