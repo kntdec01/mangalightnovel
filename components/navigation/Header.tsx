@@ -34,6 +34,7 @@ export default function Header({ account, count }: Props) {
   const admin = account?.role === 'admin';
   const author = account?.role === 'author';
   const reader = !admin && !author;
+  const storefront = path === '/' || ['/shop', '/manga', '/light-novels', '/series', '/read'].some(p => path === p || path.startsWith(p + '/'));
 
   const adminLinks: [string, string][] = [
     ['Overview', '/admin'],
@@ -44,10 +45,12 @@ export default function Header({ account, count }: Props) {
     ['Analytics', '/admin/analytics'],
   ];
 
-  const links: [string, string][] = admin
-    ? adminLinks
+  const links: [string, string][] = !reader && storefront
+    ? [[admin ? 'Admin overview' : 'Creator Studio', admin ? '/admin' : '/creator'], ['Home', '/'], ['Store', '/shop']]
+    : admin
+    ? [...adminLinks, ['Browse store', '/']]
     : author
-      ? [['Creator Studio', '/creator']]
+      ? [['Creator Studio', '/creator'], ['Browse store', '/']]
       : [
           ['Home', '/'],
           ['Store', '/shop'],
@@ -60,7 +63,7 @@ export default function Header({ account, count }: Props) {
             : []),
         ];
 
-  const brandHref = admin ? '/admin' : author ? '/creator' : '/';
+  const brandHref = storefront ? '/' : admin ? '/admin' : author ? '/creator' : '/';
 
   useEffect(() => {
     setMenu('');
@@ -133,7 +136,7 @@ export default function Header({ account, count }: Props) {
 
         <nav className="lx-nav" aria-label="Primary navigation">
           {links.map(([l, h]) => nav(l, h))}
-          {reader && (
+          {(reader || storefront) && (
             <div className="lx-pop">
               <button
                 type="button"
@@ -267,7 +270,7 @@ export default function Header({ account, count }: Props) {
         </div>
         <nav aria-label="Mobile navigation">
           {links.map(([l, h]) => nav(l, h))}
-          {reader && (
+          {(reader || storefront) && (
             <>
               <Link href="/manga" onClick={() => drawer.current?.close()}>
                 <BookOpen className="ico-sm" /> Manga
@@ -275,9 +278,9 @@ export default function Header({ account, count }: Props) {
               <Link href="/light-novels" onClick={() => drawer.current?.close()}>
                 <Library className="ico-sm" /> Light novels
               </Link>
-              <Link href="/cart" onClick={() => drawer.current?.close()}>
+              {reader && <Link href="/cart" onClick={() => drawer.current?.close()}>
                 <ShoppingBag className="ico-sm" /> Cart ({count})
-              </Link>
+              </Link>}
             </>
           )}
           {!account && (
